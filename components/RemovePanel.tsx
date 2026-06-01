@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PositionInfo } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
 import { useWallet } from "@/lib/wallet-context";
@@ -31,12 +31,17 @@ export function RemovePanel({
   const [res, setRes] = useState<ActionResponse | null>(null);
   const [previewOk, setPreviewOk] = useState(false);
 
+  // Seed the bin range from the target only when the *target* changes — not on
+  // every positions refetch (auto-refresh), which would otherwise clobber a chart
+  // "withdraw band" drag back to the position bounds.
+  const seededTarget = useRef<string | null>(null);
   useEffect(() => {
+    if (seededTarget.current === target) return;
     const p = positions.find((x) => x.publicKey === target);
-    if (p) {
-      setFromBinId(p.lowerBinId);
-      setToBinId(p.upperBinId);
-    }
+    if (!p) return; // positions not loaded yet — seed once they arrive
+    setFromBinId(p.lowerBinId);
+    setToBinId(p.upperBinId);
+    seededTarget.current = target;
     setPreviewOk(false);
     setRes(null);
   }, [target, positions]);

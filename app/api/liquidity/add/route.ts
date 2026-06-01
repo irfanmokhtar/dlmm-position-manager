@@ -3,6 +3,7 @@ import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import BN from "bn.js";
 import { z } from "zod";
 import {
+  binIdToBinArrayIndex,
   buildLiquidityStrategyParameters,
   chunkDepositWithRebalanceEndpoint,
   getLiquidityStrategyParameterBuilder,
@@ -86,11 +87,29 @@ export async function POST(req: Request) {
     }
     const isNew = positionKp !== null;
 
+    // An EXISTING position whose bins span >2 bin arrays can't be deposited into
+    // via the legacy add methods: they derive the (only) two bin-array accounts
+    // from the position's full lower/upper bin, which are then non-adjacent and
+    // fail on-chain with NonContinuousBinArrays (6028). Detect that here and route
+    // such deposits through the coverage-aware methods below.
+    let existingWide = false;
+    if (!isNew) {
+      const pos = await dlmm.getPosition(positionPubKey);
+      const loArr = binIdToBinArrayIndex(new BN(pos.positionData.lowerBinId));
+      const hiArr = binIdToBinArrayIndex(new BN(pos.positionData.upperBinId));
+      existingWide = hiArr.sub(loArr).abs().gten(2);
+    }
+
+    // Use the chunked rebalance-deposit endpoint (per-chunk bin-array coverage)
+    // for: a new >70-bin extended position, OR a deposit into an existing position
+    // that spans >2 bin arrays. Both are preset-only.
+    const useChunkedDeposit = isExtended || (existingWide && body.strategy.type === "preset");
+
     let txs: Transaction | Transaction[];
-    if (isExtended) {
-      // > 70 bins: single extended position, Solscan-style flow.
+    if (useChunkedDeposit) {
       // createExtendedEmptyPosition (InitializePosition) + chunked
       // InitializeBinArray + RebalanceLiquidity deposits. Preset only (guarded above).
+      // For an existing position, skip the create tx and only deposit.
       const kind = (body.strategy as { kind: "Spot" | "Curve" | "BidAsk" }).kind;
       const favorXInActiveId = !totalXAmount.isZero();
       const lsp = buildLiquidityStrategyParameters(
@@ -163,14 +182,26 @@ export async function POST(req: Request) {
             user,
             slippage: body.slippage,
           })
-        : await dlmm.addLiquidityByWeight({
-            positionPubKey,
-            totalXAmount,
-            totalYAmount,
-            xYAmountDistribution,
-            user,
-            slippage: body.slippage,
-          });
+        : existingWide
+          ? // wide position: addLiquidityByWeight2 chunks the range and passes
+            // per-chunk bin-array coverage (legacy addLiquidityByWeight would emit
+            // non-adjacent bin arrays → NonContinuousBinArrays).
+            await dlmm.addLiquidityByWeight2({
+              positionPubKey,
+              totalXAmount,
+              totalYAmount,
+              xYAmountDistribution,
+              user,
+              slippage: body.slippage,
+            })
+          : await dlmm.addLiquidityByWeight({
+              positionPubKey,
+              totalXAmount,
+              totalYAmount,
+              xYAmountDistribution,
+              user,
+              slippage: body.slippage,
+            });
     }
 
     const extraSigners = positionKp ? [positionKp] : [];

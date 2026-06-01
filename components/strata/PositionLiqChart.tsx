@@ -413,24 +413,36 @@ export function PositionLiqChart({
           perBin.push({ bx, by, bw, rh: h * (wPct / 100) });
         }
         return (
-          <WithdrawBand
-            x1={x(wLo)}
-            x2={x(wHi + 1)}
-            yBase={PAD.t + PH}
-            yLevel={PAD.t + PH - (wPct / 100) * PH}
-            pct={wPct}
-            perBin={perBin}
-            interactive={interactive}
-            onLoDown={start({ kind: "wlo", wLo, wHi, pct: wPct })}
-            onHiDown={start({ kind: "whi", wLo, wHi, pct: wPct })}
-            onPctDown={start({ kind: "wpct", wLo, wHi, pct: wPct })}
-          />
+          <>
+            <WithdrawBand
+              x1={x(wLo)}
+              x2={x(wHi + 1)}
+              yBase={PAD.t + PH}
+              yLevel={PAD.t + PH - (wPct / 100) * PH}
+              pct={wPct}
+              perBin={perBin}
+              interactive={interactive}
+              onLoDown={start({ kind: "wlo", wLo, wHi, pct: wPct })}
+              onHiDown={start({ kind: "whi", wLo, wHi, pct: wPct })}
+            />
+            <PctSlider
+              x={W - PAD.r + 14}
+              top={PAD.t}
+              bottom={PAD.t + PH}
+              thumbY={PAD.t + PH - (wPct / 100) * PH}
+              pct={wPct}
+              interactive={interactive}
+              onPctDown={start({ kind: "wpct", wLo, wHi, pct: wPct })}
+            />
+          </>
         );
       })()}
       {showAdd && (
         <AddBandSlot
           x1={x(aLo)}
           x2={x(aHi + 1)}
+          top={PAD.t}
+          bottom={PAD.t + PH}
           y={H - PAD.b}
           interactive={interactive}
           onLoDown={start({ kind: "alo", aLo, aHi })}
@@ -575,7 +587,6 @@ function WithdrawBand({
   interactive,
   onLoDown,
   onHiDown,
-  onPctDown,
 }: {
   x1: number;
   x2: number;
@@ -586,12 +597,9 @@ function WithdrawBand({
   interactive?: boolean;
   onLoDown?: (e: React.PointerEvent) => void;
   onHiDown?: (e: React.PointerEvent) => void;
-  onPctDown?: (e: React.PointerEvent) => void;
 }) {
-  const w = x2 - x1;
   const cx = (x1 + x2) / 2;
   const ew = interactive ? "ew-resize" : undefined;
-  const ns = interactive ? "ns-resize" : undefined;
   // Keep the label on-plot: pin it just inside the top of the fill, but bump it
   // below the top edge when there's no room (very low pct → fill is thin).
   const labelInside = yBase - yLevel >= 22;
@@ -602,14 +610,13 @@ function WithdrawBand({
       {perBin.map((p, i) => (
         <rect key={i} x={p.bx} y={p.by} width={p.bw} height={p.rh} fill="var(--danger)" opacity="0.45" rx={1} />
       ))}
-      {/* top edge = vertical drag handle (changes pct) — spans band at pct% of plot height */}
-      <rect x={x1} y={yLevel - 3} width={w} height={6} fill="var(--danger)" opacity="0.65" rx={1} style={{ cursor: ns }} onPointerDown={onPctDown} />
+      {/* withdraw level line (pct set via the side slider) */}
       <line x1={x1} x2={x2} y1={yLevel} y2={yLevel} stroke="var(--danger)" strokeDasharray="3 3" opacity="0.6" />
       {/* corner pips = horizontal width handles (change wLo / wHi) */}
       <circle cx={x1} cy={yLevel} r="5" fill="var(--bg-1)" stroke="var(--danger)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onLoDown} />
       <circle cx={x2} cy={yLevel} r="5" fill="var(--bg-1)" stroke="var(--danger)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onHiDown} />
-      {/* readout pill — also a pct grab target */}
-      <g transform={`translate(${cx}, ${labelY})`} style={{ cursor: ns }} onPointerDown={onPctDown}>
+      {/* readout pill — static */}
+      <g transform={`translate(${cx}, ${labelY})`}>
         <rect x="-34" y="-9" width="68" height="18" rx="9" fill="var(--bg-1)" stroke="var(--danger)" />
         <text x="0" y="3" textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--danger)">
           −{pct}% withdraw
@@ -619,9 +626,54 @@ function WithdrawBand({
   );
 }
 
+// Vertical withdraw-pct slider pinned to the right of the plot. 100% top,
+// 0% bottom. Drag the thumb (or click the track) to set the withdraw amount;
+// movement is resolved by the chart's `wpct` drag via `pctAt(clientY)`.
+function PctSlider({
+  x,
+  top,
+  bottom,
+  thumbY,
+  pct,
+  interactive,
+  onPctDown,
+}: {
+  x: number;
+  top: number;
+  bottom: number;
+  thumbY: number;
+  pct: number;
+  interactive?: boolean;
+  onPctDown?: (e: React.PointerEvent) => void;
+}) {
+  const ns = interactive ? "ns-resize" : undefined;
+  return (
+    <g>
+      {/* track */}
+      <rect x={x - 3} y={top} width={6} height={bottom - top} rx={3} fill="var(--bg-2)" stroke="var(--border-2)" />
+      {/* filled portion (thumb → bottom = current withdraw amount) */}
+      <rect x={x - 3} y={thumbY} width={6} height={bottom - thumbY} rx={3} fill="var(--danger)" opacity="0.55" />
+      {/* end labels (left of track to stay inside the right gutter) */}
+      <text x={x - 10} y={top + 8} textAnchor="end" fontSize="8.5" fontFamily="var(--font-mono)" fill="var(--text-4)">100</text>
+      <text x={x - 10} y={bottom} textAnchor="end" fontSize="8.5" fontFamily="var(--font-mono)" fill="var(--text-4)">0</text>
+      {/* wide invisible hit target for the whole track */}
+      {interactive && (
+        <rect x={x - 11} y={top} width={22} height={bottom - top} fill="transparent" style={{ cursor: ns }} onPointerDown={onPctDown} />
+      )}
+      {/* thumb */}
+      <g transform={`translate(${x}, ${thumbY})`} style={{ cursor: ns }} onPointerDown={onPctDown}>
+        <rect x="-7" y="-6" width="14" height="12" rx="3" fill="var(--bg-1)" stroke="var(--danger)" strokeWidth="1.6" />
+        <line x1="-3" y1="0" x2="3" y2="0" stroke="var(--danger)" strokeWidth="1.4" />
+      </g>
+    </g>
+  );
+}
+
 function AddBandSlot({
   x1,
   x2,
+  top,
+  bottom,
   y,
   interactive,
   onLoDown,
@@ -629,26 +681,35 @@ function AddBandSlot({
 }: {
   x1: number;
   x2: number;
+  top: number;
+  bottom: number;
   y: number;
   interactive?: boolean;
   onLoDown?: (e: React.PointerEvent) => void;
   onHiDown?: (e: React.PointerEvent) => void;
 }) {
   const w = x2 - x1;
+  const h = bottom - top;
   const cx = (x1 + x2) / 2;
   const ew = interactive ? "ew-resize" : undefined;
   return (
     <g>
-      <rect x={x1} y={y - 6} width={w} height={8} fill="none" stroke="var(--accent-1)" strokeDasharray="3 3" rx={1} />
+      {/* highlighted selected band across the plot */}
+      <rect x={x1} y={top} width={w} height={h} fill="var(--warn)" opacity="0.22" />
+      <line x1={x1} x2={x1} y1={top} y2={bottom} stroke="var(--warn)" strokeWidth="1.6" />
+      <line x1={x2} x2={x2} y1={top} y2={bottom} stroke="var(--warn)" strokeWidth="1.6" />
       {interactive && (
         <>
-          <circle cx={x1} cy={y - 2} r="5" fill="var(--bg-1)" stroke="var(--accent-1)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onLoDown} />
-          <circle cx={x2} cy={y - 2} r="5" fill="var(--bg-1)" stroke="var(--accent-1)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onHiDown} />
+          {/* wide invisible hit targets on each edge */}
+          <rect x={x1 - 9} y={top} width={18} height={h} fill="transparent" style={{ cursor: ew }} onPointerDown={onLoDown} />
+          <rect x={x2 - 9} y={top} width={18} height={h} fill="transparent" style={{ cursor: ew }} onPointerDown={onHiDown} />
+          <circle cx={x1} cy={(top + bottom) / 2} r="5" fill="var(--bg-1)" stroke="var(--warn)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onLoDown} />
+          <circle cx={x2} cy={(top + bottom) / 2} r="5" fill="var(--bg-1)" stroke="var(--warn)" strokeWidth="1.6" style={{ cursor: ew }} onPointerDown={onHiDown} />
         </>
       )}
       <g transform={`translate(${cx}, ${y + 20})`}>
-        <rect x="-30" y="-9" width="60" height="18" rx="9" fill="var(--bg-1)" stroke="var(--accent-1)" />
-        <text x="0" y="3" textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--accent-1)">
+        <rect x="-30" y="-9" width="60" height="18" rx="9" fill="var(--bg-1)" stroke="var(--warn)" />
+        <text x="0" y="3" textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--warn)">
           + add band
         </text>
       </g>

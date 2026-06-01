@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PoolResponse, PositionInfo } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
 import { useWallet } from "@/lib/wallet-context";
@@ -45,17 +45,22 @@ export function AddLiquidityPanel({
   const [res, setRes] = useState<ActionResponse | null>(null);
   const [previewOk, setPreviewOk] = useState(false);
 
+  // Seed the bin range from the target only when the *target* changes — not on
+  // every positions/active refetch (auto-refresh), which would otherwise clobber
+  // a chart "add band" drag back to the position bounds.
+  const seededTarget = useRef<string | null>(null);
   useEffect(() => {
+    if (seededTarget.current === target) return;
     if (target) {
       const p = positions.find((x) => x.publicKey === target);
-      if (p) {
-        setMinBinId(p.lowerBinId);
-        setMaxBinId(p.upperBinId);
-      }
+      if (!p) return; // positions not loaded yet — seed once they arrive
+      setMinBinId(p.lowerBinId);
+      setMaxBinId(p.upperBinId);
     } else {
       setMinBinId(active - 10);
       setMaxBinId(active + 10);
     }
+    seededTarget.current = target;
     setPreviewOk(false);
     setRes(null);
   }, [target, positions, active]);
