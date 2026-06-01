@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction } from "@solana/web3.js";
 import BN from "bn.js";
 import { z } from "zod";
 import {
   binIdToBinArrayIndex,
   buildLiquidityStrategyParameters,
   chunkDepositWithRebalanceEndpoint,
+  ClockLayout,
   getLiquidityStrategyParameterBuilder,
 } from "@meteora-ag/dlmm";
 import { getDlmm } from "@/lib/dlmm";
-import { getWallet } from "@/lib/solana";
+import { getConnection, getWallet } from "@/lib/solana";
 import { previewTransactions, sendTransactions } from "@/lib/tx";
 import { buildBlendedDistribution, presetStrategy, STRATEGY_TYPE } from "@/lib/strategies";
 import { toRaw } from "@/lib/amount";
@@ -167,8 +168,21 @@ export async function POST(req: Request) {
             slippage: body.slippage,
           });
     } else {
+      // Blend shapes are evaluated from the on-chain strategy math, which needs
+      // the current epoch clock (for transfer-fee accounting) + token mints.
+      const clockInfo = await getConnection().getAccountInfo(SYSVAR_CLOCK_PUBKEY);
+      if (!clockInfo) {
+        return NextResponse.json({ error: "failed to fetch clock sysvar" }, { status: 502 });
+      }
+      const clock = ClockLayout.decode(clockInfo.data);
       const xYAmountDistribution = buildBlendedDistribution(
-        activeBinId,
+        {
+          activeId: activeBinId,
+          binStep: dlmm.lbPair.binStep,
+          mintX: dlmm.tokenX.mint,
+          mintY: dlmm.tokenY.mint,
+          clock,
+        },
         body.minBinId,
         body.maxBinId,
         body.strategy.weights,

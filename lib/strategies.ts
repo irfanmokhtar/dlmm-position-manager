@@ -2,16 +2,23 @@
 //
 // Two paths:
 //  - preset: map to StrategyType.{Spot,Curve,BidAsk} for addLiquidityByStrategy.
-//  - custom blend: weighted sum of the per-bin bps from calculate{Spot,Normal,BidAsk}
-//    Distribution, renormalized to 10000 bps per side, for addLiquidityByWeight.
-import {
-  calculateSpotDistribution,
-  calculateBidAskDistribution,
-  calculateNormalDistribution,
+//  - custom blend: weighted sum of the per-bin bps of each base shape, renormalized
+//    to 10000 bps per side, for addLiquidityByWeight.
+//
+// The blend's base shapes are derived from the SAME on-chain strategy math the
+// Meteora app uses (toAmountsBothSideByStrategy → the linear-ramp BidAsk, the
+// balanced Spot, the bell Curve), NOT the legacy calculate{Spot,BidAsk}Distribution
+// helpers (whose BidAsk is an exponential 1/gaussian and renders as a curve).
+import DLMM, {
   StrategyType,
+  toAmountsBothSideByStrategy,
   type BinAndAmount,
+  type Clock,
 } from "@meteora-ag/dlmm";
 import BN from "bn.js";
+
+// Mint info, as carried on the DLMM instance (avoids a direct @solana/spl-token dep).
+type Mint = DLMM["tokenX"]["mint"];
 
 if (typeof window !== "undefined") {
   throw new Error("lib/strategies.ts must never be imported on the client");
@@ -56,12 +63,63 @@ function normalizeToBps(values: number[]): number[] {
   return floored;
 }
 
+// Pool/epoch context needed to evaluate the on-chain strategy shapes.
+export interface BlendContext {
+  activeId: number;
+  binStep: number;
+  mintX: Mint;
+  mintY: Mint;
+  clock: Clock;
+}
+
+// Large reference amount used only to read out a strategy's *shape* (relative
+// per-bin split). Stays well under Number.MAX_SAFE_INTEGER once divided across
+// up to 70 bins, so the per-bin amounts survive Number() for normalization.
+const SHAPE_REF = new BN(1_000_000_000_000); // 1e12
+
+// Per-bin bps (per side) of a single on-chain strategy over [minBinId, maxBinId].
+function strategyShapeBps(
+  strategyType: StrategyType,
+  ctx: BlendContext,
+  minBinId: number,
+  maxBinId: number,
+): BinAndAmount[] {
+  const amounts = toAmountsBothSideByStrategy(
+    ctx.activeId,
+    ctx.binStep,
+    minBinId,
+    maxBinId,
+    SHAPE_REF, // amountX (ask side)
+    SHAPE_REF, // amountY (bid side)
+    new BN(0), // amountXInActiveBin
+    new BN(0), // amountYInActiveBin
+    strategyType,
+    ctx.mintX,
+    ctx.mintY,
+    ctx.clock,
+  );
+  const byId = new Map(amounts.map((a) => [a.binId, a]));
+  const ids = range(minBinId, maxBinId);
+  const xRaw = ids.map((id) => Number(byId.get(id)?.amountX.toString() ?? "0"));
+  const yRaw = ids.map((id) => Number(byId.get(id)?.amountY.toString() ?? "0"));
+  const xBps = normalizeToBps(xRaw);
+  const yBps = normalizeToBps(yRaw);
+  return ids.map((binId, i) => ({
+    binId,
+    xAmountBpsOfTotal: new BN(xBps[i]),
+    yAmountBpsOfTotal: new BN(yBps[i]),
+  }));
+}
+
 /**
- * Build a custom per-bin distribution by blending Spot / Curve / BidAsk shapes.
- * Returns BinAndAmount[] (bps of total per side) ready for addLiquidityByWeight.
+ * Build a custom per-bin distribution by blending the on-chain Spot / Curve /
+ * BidAsk shapes (weighted sum, renormalized to 10000 bps per side). Because each
+ * shape is the real strategy distribution, e.g. `spot + bidask` produces the same
+ * slanted-line shape as depositing each strategy's share independently.
+ * Returns BinAndAmount[] ready for addLiquidityByWeight.
  */
 export function buildBlendedDistribution(
-  activeBin: number,
+  ctx: BlendContext,
   minBinId: number,
   maxBinId: number,
   weights: BlendWeights,
@@ -78,11 +136,11 @@ export function buildBlendedDistribution(
 
   const shapes: { weight: number; dist: BinAndAmount[] }[] = [];
   if (w.spot > 0)
-    shapes.push({ weight: w.spot, dist: calculateSpotDistribution(activeBin, binIds) });
+    shapes.push({ weight: w.spot, dist: strategyShapeBps(StrategyType.Spot, ctx, minBinId, maxBinId) });
   if (w.curve > 0)
-    shapes.push({ weight: w.curve, dist: calculateNormalDistribution(activeBin, binIds) });
+    shapes.push({ weight: w.curve, dist: strategyShapeBps(StrategyType.Curve, ctx, minBinId, maxBinId) });
   if (w.bidask > 0)
-    shapes.push({ weight: w.bidask, dist: calculateBidAskDistribution(activeBin, binIds) });
+    shapes.push({ weight: w.bidask, dist: strategyShapeBps(StrategyType.BidAsk, ctx, minBinId, maxBinId) });
 
   // accumulate weighted bps per bin per side
   const xAcc = new Array(binIds.length).fill(0);
