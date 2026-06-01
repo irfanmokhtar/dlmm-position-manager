@@ -20,6 +20,8 @@ export function PositionTable({
 }) {
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
+  const symX = pool.pool.tokenX.symbol;
+  const symY = pool.pool.tokenY.symbol;
 
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -56,8 +58,8 @@ export function PositionTable({
             <div>Position</div>
             <div>Range (bins)</div>
             <div>Width</div>
-            <div>SOL</div>
-            <div>USDC</div>
+            <div>{symX}</div>
+            <div>{symY}</div>
             <div>Unclaimed</div>
             <div>Status</div>
             <div />

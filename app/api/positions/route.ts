@@ -7,8 +7,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    const dlmm = await getDlmm();
-    const wallet = new URL(req.url).searchParams.get("wallet") ?? undefined;
+    const sp = new URL(req.url).searchParams;
+    const pool = sp.get("pool") ?? undefined;
+    const dlmm = await getDlmm(pool);
+    const wallet = sp.get("wallet") ?? undefined;
     const owner = getWalletPublicKey(wallet);
     const { activeBin, userPositions } =
       await dlmm.getPositionsByUserAndLbPair(owner);

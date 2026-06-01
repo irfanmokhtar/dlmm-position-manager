@@ -22,8 +22,6 @@ interface WalletCtx {
   wallets: WalletOption[];
   selected: string; // base58 pubkey; "" until /api/wallets resolves
   setSelected: (pubkey: string) => void;
-  balances: WalletBalanceResponse | null; // available SOL/USDC for the active wallet
-  refreshBalances: () => void;
 }
 
 const Ctx = createContext<WalletCtx | null>(null);
@@ -33,32 +31,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [wallets, setWallets] = useState<WalletOption[]>([]);
   const [selected, setSelectedState] = useState<string>("");
-  const [balances, setBalances] = useState<WalletBalanceResponse | null>(null);
-
-  const refreshBalances = useCallback(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const qs = selected ? `?wallet=${selected}` : "";
-        const res = await fetch(`/api/wallet/balance${qs}`, { cache: "no-store" });
-        const json = await res.json();
-        if (cancelled || !res.ok) return;
-        setBalances({ sol: json.sol, usdc: json.usdc });
-      } catch {
-        // ignore — buttons stay disabled until balances load
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selected]);
-
-  // Re-fetch balances whenever the active wallet changes.
-  useEffect(() => {
-    setBalances(null);
-    const cleanup = refreshBalances();
-    return cleanup;
-  }, [refreshBalances]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +63,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={{ wallets, selected, setSelected, balances, refreshBalances }}>
+    <Ctx.Provider value={{ wallets, selected, setSelected }}>
       {children}
     </Ctx.Provider>
   );
@@ -101,4 +73,41 @@ export function useWallet(): WalletCtx {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useWallet must be used within WalletProvider");
   return ctx;
+}
+
+// Pool-scoped available balances for the active wallet's tokenX/tokenY. Balances
+// differ per pool (different token pairs), so this is a hook keyed by pool, not
+// global context state. Returns the raw {x,y} balances plus a manual refresh
+// (call after a deposit/swap to reflect the new balance).
+export function useTokenBalances(poolAddress?: string) {
+  const { selected } = useWallet();
+  const [balances, setBalances] = useState<WalletBalanceResponse | null>(null);
+
+  const refresh = useCallback(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = new URLSearchParams();
+        if (selected) qs.set("wallet", selected);
+        if (poolAddress) qs.set("pool", poolAddress);
+        const res = await fetch(`/api/wallet/balance?${qs.toString()}`, { cache: "no-store" });
+        const json = await res.json();
+        if (cancelled || !res.ok) return;
+        setBalances({ x: json.x, y: json.y });
+      } catch {
+        // ignore — buttons stay disabled until balances load
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, poolAddress]);
+
+  useEffect(() => {
+    setBalances(null);
+    const cleanup = refresh();
+    return cleanup;
+  }, [refresh]);
+
+  return { balances, refresh };
 }

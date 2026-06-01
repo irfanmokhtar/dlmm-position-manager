@@ -55,8 +55,8 @@ export function PositionBinBreakdown({
       >
         <span>Bin</span>
         <span style={{ textAlign: "right" }}>Price</span>
-        <span style={{ textAlign: "right" }}>SOL</span>
-        <span style={{ textAlign: "right" }}>USDC</span>
+        <span style={{ textAlign: "right" }}>{pool.pool.tokenX.symbol}</span>
+        <span style={{ textAlign: "right" }}>{pool.pool.tokenY.symbol}</span>
       </div>
 
       {/* scrollable rows */}

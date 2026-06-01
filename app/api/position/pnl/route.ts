@@ -12,9 +12,11 @@ export const dynamic = "force-dynamic";
 // resolve via the same wallet selector used by /api/positions.
 export async function GET(req: NextRequest) {
   try {
-    const walletParam = new URL(req.url).searchParams.get("wallet") ?? undefined;
+    const sp = new URL(req.url).searchParams;
+    const walletParam = sp.get("wallet") ?? undefined;
+    const pool = sp.get("pool")?.trim() || env.POOL_ADDRESS;
     const user = getWalletPublicKey(walletParam).toBase58();
-    const raw = await meteoraApi.positionPnl(env.POOL_ADDRESS, user);
+    const raw = await meteoraApi.positionPnl(pool, user);
     const list: PositionPnLData[] = Array.isArray(raw)
       ? (raw as PositionPnLData[])
       : (raw?.positions ?? []);

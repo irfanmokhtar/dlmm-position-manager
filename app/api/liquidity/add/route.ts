@@ -25,6 +25,7 @@ const Body = z.object({
   xAmount: z.string().default("0"), // human units (SOL)
   yAmount: z.string().default("0"), // human units (USDC)
   slippage: z.number().optional(),
+  pool: z.string().optional(),
   wallet: z.string().optional(),
   dryRun: z.boolean().default(true),
   strategy: z.discriminatedUnion("type", [
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const dlmm = await getDlmm();
+    const dlmm = await getDlmm(body.pool);
     const wallet = getWallet(body.wallet);
     const user = wallet.publicKey;
     const activeBinId = (await dlmm.getActiveBin()).binId;

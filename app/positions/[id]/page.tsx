@@ -17,7 +17,7 @@ import { ResizePanel } from "@/components/ResizePanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
-import { PoolResponse, PositionInfo, PositionsResponse, PositionPnL, PositionPnLResponse } from "@/lib/types";
+import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse } from "@/lib/types";
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
@@ -81,16 +81,23 @@ export default function PositionPage() {
     if (!opts?.silent) setLoading(true);
     setError(null);
     try {
-      const posUrl = selected ? `/api/positions?wallet=${selected}` : "/api/positions";
-      const [p, pos] = await Promise.all([
-        fetchJson<PoolResponse>("/api/pool"),
-        fetchJson<PositionsResponse>(posUrl),
-      ]);
+      // Discover which pool this position lives in (the URL only carries the
+      // position pubkey), then load that pool's full data for the chart + panels.
+      const portfolioUrl = selected ? `/api/portfolio?wallet=${selected}` : "/api/portfolio";
+      const portfolio = await fetchJson<PortfolioResponse>(portfolioUrl);
+      const group = portfolio.pools.find((g) => g.positions.some((p) => p.publicKey === id));
+      if (!group) {
+        setPositions({ owner: portfolio.owner, activeBinId: 0, positions: [] });
+        setPool(null);
+        return;
+      }
+      const poolAddr = group.pool.address;
+      const p = await fetchJson<PoolResponse>(`/api/pool?pool=${poolAddr}`);
       setPool(p);
-      setPositions(pos);
+      setPositions({ owner: portfolio.owner, activeBinId: p.activeBin.binId, positions: group.positions });
       // PnL is best-effort — never block the page on the data API.
-      const pnlUrl = selected ? `/api/position/pnl?wallet=${selected}` : "/api/position/pnl";
-      fetchJson<PositionPnLResponse>(pnlUrl)
+      const base = selected ? `/api/position/pnl?wallet=${selected}` : "/api/position/pnl";
+      fetchJson<PositionPnLResponse>(`${base}${selected ? "&" : "?"}pool=${poolAddr}`)
         .then((r) => setPnl(r.positions.find((x) => x.positionAddress === id) ?? null))
         .catch(() => setPnl(null));
     } catch (e) {
@@ -122,7 +129,7 @@ export default function PositionPage() {
           </div>
         )}
 
-        {!error && !loading && pool && positions && !position && (
+        {!error && !loading && positions && !position && (
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start" }}>
             <p style={{ fontWeight: 600, margin: 0 }}>Position not found</p>
             <p style={{ margin: 0, color: "var(--text-3)", fontSize: "var(--text-sm)" }}>
@@ -200,11 +207,11 @@ export default function PositionPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: "var(--text-xs)", color: "var(--text-3)", paddingTop: 8, borderTop: "1px solid var(--border-1)" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <span style={{ width: 10, height: 10, borderRadius: 2, background: "var(--token-x)" }} />
-                  SOL · bins above active
+                  {pool.pool.tokenX.symbol} · bins above active
                 </span>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <span style={{ width: 10, height: 10, borderRadius: 2, background: "var(--token-y)" }} />
-                  USDC · bins below active
+                  {pool.pool.tokenY.symbol} · bins below active
                 </span>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <span style={{ width: 10, height: 10, borderRadius: 2, background: "linear-gradient(to bottom, var(--token-x) 50%, var(--token-y) 50%)" }} />
@@ -226,22 +233,22 @@ export default function PositionPage() {
                 <AddLiquidityPanel pool={pool} {...panelBase} draft={addDraft} />
               </div>
               <div id="remove-panel" style={ring("remove-panel")}>
-                <RemovePanel {...panelBase} draft={removeDraft} />
+                <RemovePanel pool={pool} {...panelBase} draft={removeDraft} />
               </div>
               <div id="resize-panel" style={ring("resize-panel")}>
-                <ResizePanel {...panelBase} draft={resizeDraft} />
+                <ResizePanel pool={pool} {...panelBase} draft={resizeDraft} />
               </div>
               <div id="rebalance-panel" style={ring("rebalance-panel")}>
-                <RebalancePanel {...panelBase} />
+                <RebalancePanel pool={pool} {...panelBase} />
               </div>
             </div>
           </>
         )}
 
-        {!pool && !error && <div style={{ color: "var(--text-3)" }}>Loading position…</div>}
+        {loading && !pool && !error && <div style={{ color: "var(--text-3)" }}>Loading position…</div>}
       </main>
 
-      {swapOpen && <SwapModal onClose={() => setSwapOpen(false)} onDone={load} />}
+      {swapOpen && pool && <SwapModal pool={pool} onClose={() => setSwapOpen(false)} onDone={load} />}
     </div>
   );
 }

@@ -8,15 +8,21 @@ if (typeof window !== "undefined") {
   throw new Error("lib/dlmm.ts must never be imported on the client");
 }
 
-let _dlmm: DLMM | null = null;
+// One cached DLMM instance per pool address. A wallet may hold positions across
+// many pools, so the cache is keyed by base58 pool address (not a singleton).
+const _cache = new Map<string, DLMM>();
 
-// Returns the cached pool instance, refreshing its on-chain state each call so
-// reads (active bin, reserves, fees) reflect the latest slot.
-export async function getDlmm(): Promise<DLMM> {
-  if (!_dlmm) {
-    _dlmm = await DLMM.create(getConnection(), new PublicKey(env.POOL_ADDRESS));
-  } else {
-    await _dlmm.refetchStates();
+// Returns the cached instance for `poolAddress` (defaults to env.POOL_ADDRESS),
+// refreshing its on-chain state each call so reads (active bin, reserves, fees)
+// reflect the latest slot.
+export async function getDlmm(poolAddress?: string): Promise<DLMM> {
+  const key = poolAddress?.trim() || env.POOL_ADDRESS;
+  const cached = _cache.get(key);
+  if (cached) {
+    await cached.refetchStates();
+    return cached;
   }
-  return _dlmm;
+  const dlmm = await DLMM.create(getConnection(), new PublicKey(key));
+  _cache.set(key, dlmm);
+  return dlmm;
 }

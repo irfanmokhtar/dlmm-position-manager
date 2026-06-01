@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 
 const BINS_EACH_SIDE = 34; // ~ one bin array window for the chart
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const dlmm = await getDlmm();
+    const poolParam = new URL(req.url).searchParams.get("pool")?.trim() || env.POOL_ADDRESS;
+    const dlmm = await getDlmm(poolParam);
     const [activeBin, feeInfo, around] = await Promise.all([
       dlmm.getActiveBin(),
       Promise.resolve(dlmm.getFeeInfo()),
@@ -25,24 +26,34 @@ export async function GET() {
     }
 
     // best-effort TVL/price from the data API
-    let datapi: unknown = null;
+    let datapi: { name?: string; [k: string]: unknown } | null = null;
     try {
-      datapi = await meteoraApi.pool(env.POOL_ADDRESS);
+      datapi = await meteoraApi.pool(poolParam);
     } catch {
       datapi = null;
     }
 
+    // Token symbols aren't on-chain; derive from the data API pool name
+    // ("SOL-USDC" / "SOL-USDC 0.2%"), falling back to the mint prefix.
+    const xMint = dlmm.lbPair.tokenXMint.toBase58();
+    const yMint = dlmm.lbPair.tokenYMint.toBase58();
+    const nameParts = (datapi?.name ?? "").split(/\s+/)[0]?.split(/[-/]/) ?? [];
+    const symX = nameParts[0] || xMint.slice(0, 4);
+    const symY = nameParts[1] || yMint.slice(0, 4);
+
     return NextResponse.json({
       pool: {
-        address: env.POOL_ADDRESS,
+        address: poolParam,
         binStep: dlmm.lbPair.binStep,
         tokenX: {
-          mint: dlmm.lbPair.tokenXMint.toBase58(),
+          mint: xMint,
           decimals: dlmm.tokenX.mint.decimals,
+          symbol: symX,
         },
         tokenY: {
-          mint: dlmm.lbPair.tokenYMint.toBase58(),
+          mint: yMint,
           decimals: dlmm.tokenY.mint.decimals,
+          symbol: symY,
         },
       },
       activeBin: {

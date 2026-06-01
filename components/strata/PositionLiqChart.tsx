@@ -502,7 +502,7 @@ export function PositionLiqChart({
                 ${hv.toFixed(2)} liquidity
               </text>
               <text x={-tw / 2 + 10} y="46" fontSize="10" fontFamily="var(--font-mono)" fill="var(--text-3)">
-                SOL {fmtAmt(hsol)} · USDC {fmtAmt(husdc)}
+                {pool.pool.tokenX.symbol} {fmtAmt(hsol)} · {pool.pool.tokenY.symbol} {fmtAmt(husdc)}
               </text>
             </g>
           </g>

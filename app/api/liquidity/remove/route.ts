@@ -14,6 +14,7 @@ const Body = z.object({
   toBinId: z.number().int(),
   bps: z.number().int().min(1).max(10000), // 10000 = 100% of liquidity in range
   shouldClaimAndClose: z.boolean().default(false),
+  pool: z.string().optional(),
   wallet: z.string().optional(),
   dryRun: z.boolean().default(true),
 });
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "fromBinId > toBinId" }, { status: 400 });
     }
 
-    const dlmm = await getDlmm();
+    const dlmm = await getDlmm(body.pool);
     const wallet = getWallet(body.wallet);
     const user = wallet.publicKey;
 

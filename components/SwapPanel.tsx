@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { postJson } from "@/lib/client";
-import { useWallet } from "@/lib/wallet-context";
+import { useWallet, useTokenBalances } from "@/lib/wallet-context";
+import { PoolResponse } from "@/lib/types";
 import { TOKENS, SOL_RESERVE_LAMPORTS } from "@/lib/constants";
 import { I, Field, PctButtons, BalLabel, sx } from "@/components/strata/ui";
 
@@ -12,18 +13,21 @@ interface QuoteResp {
   priceImpactPct: string;
 }
 
-export function SwapPanel({ onDone }: { onDone: () => void }) {
-  const { selected, balances } = useWallet();
-  const [dir, setDir] = useState<"SOLtoUSDC" | "USDCtoSOL">("SOLtoUSDC");
+export function SwapPanel({ pool, onDone }: { pool: PoolResponse; onDone: () => void }) {
+  const { selected } = useWallet();
+  const { balances, refresh: refreshBalances } = useTokenBalances(pool.pool.address);
+  const tokX = pool.pool.tokenX;
+  const tokY = pool.pool.tokenY;
+  const [dir, setDir] = useState<"XtoY" | "YtoX">("XtoY");
   const [amount, setAmount] = useState("0.1");
   const [slippageBps, setSlippageBps] = useState(50);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<QuoteResp | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const [inTok, outTok] = dir === "SOLtoUSDC" ? [TOKENS.SOL, TOKENS.USDC] : [TOKENS.USDC, TOKENS.SOL];
-  const inIsSol = inTok.symbol === "SOL";
-  const inBalance = inIsSol ? balances?.sol ?? null : balances?.usdc ?? null;
+  const [inTok, outTok] = dir === "XtoY" ? [tokX, tokY] : [tokY, tokX];
+  const inIsSol = inTok.mint === TOKENS.SOL.mint;
+  const inBalance = dir === "XtoY" ? balances?.x ?? null : balances?.y ?? null;
 
   async function getQuote() {
     setBusy(true);
@@ -33,6 +37,8 @@ export function SwapPanel({ onDone }: { onDone: () => void }) {
       const q = await postJson<QuoteResp>("/api/swap/quote", {
         inputMint: inTok.mint,
         outputMint: outTok.mint,
+        inputDecimals: inTok.decimals,
+        outputDecimals: outTok.decimals,
         amount,
         slippageBps,
       });
@@ -58,6 +64,7 @@ export function SwapPanel({ onDone }: { onDone: () => void }) {
       if (r.ok) {
         setQuote(null);
         onDone();
+        refreshBalances();
       }
     } catch (e) {
       setMsg(String(e));
@@ -79,8 +86,8 @@ export function SwapPanel({ onDone }: { onDone: () => void }) {
               setQuote(null);
             }}
           >
-            <option value="SOLtoUSDC">SOL → USDC</option>
-            <option value="USDCtoSOL">USDC → SOL</option>
+            <option value="XtoY">{tokX.symbol} → {tokY.symbol}</option>
+            <option value="YtoX">{tokY.symbol} → {tokX.symbol}</option>
           </select>
         </div>
         <Field label="Slippage bps" value={slippageBps} type="number" onChange={(v) => setSlippageBps(Number(v))} />

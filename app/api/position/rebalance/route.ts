@@ -25,6 +25,7 @@ const Body = z.object({
   withdrawYBps: z.number().int().min(0).max(10000).default(10000),
   maxActiveBinSlippage: z.number().int().min(0).default(5),
   slippage: z.number().optional(),
+  pool: z.string().optional(),
   wallet: z.string().optional(),
   dryRun: z.boolean().default(true),
 });
@@ -32,7 +33,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   try {
     const body = Body.parse(await req.json());
-    const dlmm = await getDlmm();
+    const dlmm = await getDlmm(body.pool);
     const wallet = getWallet(body.wallet);
     const owner = wallet.publicKey;
     const position = new PublicKey(body.positionPubKey);

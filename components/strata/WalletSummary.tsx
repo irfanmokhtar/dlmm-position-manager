@@ -30,11 +30,12 @@ export function WalletSummary({
     totalFees += toUi(p.feeX, dx) * price + toUi(p.feeY, dy);
   }
 
+  const poolAddr = pool.pool.address;
   const [claims, setClaims] = useState<WalletTotalClaimsResponse | null>(null);
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
-    fetch(`/api/wallet/total-claims?wallet=${selected}`, { cache: "no-store" })
+    fetch(`/api/wallet/total-claims?wallet=${selected}&pool=${poolAddr}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!cancelled) setClaims(j as WalletTotalClaimsResponse | null);
@@ -45,7 +46,7 @@ export function WalletSummary({
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected, poolAddr]);
 
   const claimsUsd = claims ? Number(claims.totalClaimsUsd) : 0;
   const claimsCount = claims ? claims.feeClaimCount + claims.rewardClaimCount : 0;
@@ -67,7 +68,7 @@ export function WalletSummary({
         />
       </div>
       <div className="divider" />
-      <ClaimBar onDone={onDone} />
+      <ClaimBar pool={poolAddr} onDone={onDone} />
     </div>
   );
 }

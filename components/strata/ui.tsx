@@ -90,12 +90,16 @@ export function Logo({ subtitle }: { subtitle?: string }) {
 }
 
 // ── TOKEN CHIPS ──────────────────────────────────────────────────────────
-export function TokenMark({ sym }: { sym: "SOL" | "USDC" }) {
-  const cls = sym === "SOL" ? "token-mark token-sol" : "token-mark token-usdc";
-  return <span className={cls}>{sym === "SOL" ? "◎" : "$"}</span>;
+export function TokenMark({ sym }: { sym: string }) {
+  // Keep the branded marks for the common pair; any other token gets a generic
+  // chip with its first letter so arbitrary pools still render cleanly.
+  const cls =
+    sym === "SOL" ? "token-mark token-sol" : sym === "USDC" ? "token-mark token-usdc" : "token-mark";
+  const glyph = sym === "SOL" ? "◎" : sym === "USDC" ? "$" : sym.slice(0, 1).toUpperCase();
+  return <span className={cls}>{glyph}</span>;
 }
 
-export function TokenPair({ x = "SOL", y = "USDC" }: { x?: "SOL" | "USDC"; y?: "SOL" | "USDC" }) {
+export function TokenPair({ x = "SOL", y = "USDC" }: { x?: string; y?: string }) {
   return (
     <div style={{ display: "inline-flex", alignItems: "center" }}>
       <span style={{ position: "relative", display: "inline-flex" }}>

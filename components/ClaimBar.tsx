@@ -6,7 +6,7 @@ import { useWallet } from "@/lib/wallet-context";
 import { I, sx } from "@/components/strata/ui";
 import { ActionResult } from "./ActionResult";
 
-export function ClaimBar({ onDone }: { onDone: () => void }) {
+export function ClaimBar({ pool, onDone }: { pool?: string; onDone: () => void }) {
   const { selected } = useWallet();
   const [type, setType] = useState<"fees" | "all">("fees");
   const [busy, setBusy] = useState(false);
@@ -20,6 +20,7 @@ export function ClaimBar({ onDone }: { onDone: () => void }) {
       const r = await postJson<ActionResponse>("/api/claim", {
         type,
         dryRun,
+        pool,
         wallet: selected || undefined,
       });
       setRes(r);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PoolResponse, PositionInfo } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
-import { useWallet } from "@/lib/wallet-context";
+import { useWallet, useTokenBalances } from "@/lib/wallet-context";
 import { priceToBinId } from "@/lib/binmath";
 import { MAX_POSITION_BINS, TOKENS, SOL_RESERVE_LAMPORTS } from "@/lib/constants";
 import { I, PanelCard, Seg, Field, PctButtons, BalLabel, sx } from "@/components/strata/ui";
@@ -25,7 +25,11 @@ export function AddLiquidityPanel({
   // chart-driven pre-fill: a new `key` applies the range (the "add band" gesture)
   draft?: { minBinId: number; maxBinId: number; key: number };
 }) {
-  const { selected, balances } = useWallet();
+  const { selected } = useWallet();
+  const { balances, refresh: refreshBalances } = useTokenBalances(pool.pool.address);
+  const tokX = pool.pool.tokenX;
+  const tokY = pool.pool.tokenY;
+  const xIsSol = tokX.mint === TOKENS.SOL.mint;
   const active = pool.activeBin.binId;
   const activePrice = Number(pool.activeBin.pricePerToken);
   const binStep = pool.pool.binStep;
@@ -99,6 +103,7 @@ export function AddLiquidityPanel({
   function payload(dryRun: boolean) {
     return {
       dryRun,
+      pool: pool.pool.address,
       wallet: selected || undefined,
       positionPubKey: target || undefined,
       minBinId,
@@ -119,7 +124,10 @@ export function AddLiquidityPanel({
       if (dryRun) setPreviewOk(Boolean(r.preview?.ok));
       else {
         setPreviewOk(false);
-        if (r.ok) onDone();
+        if (r.ok) {
+          onDone();
+          refreshBalances();
+        }
       }
     } catch (e) {
       setRes({ dryRun, preview: { txCount: 0, ok: false, error: String(e) } });
@@ -199,21 +207,21 @@ export function AddLiquidityPanel({
       <div style={grid2}>
         <div>
           <Field
-            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>SOL amount <BalLabel balanceRaw={balances?.sol ?? null} decimals={TOKENS.SOL.decimals} symbol="SOL" /></span>}
+            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>{tokX.symbol} amount <BalLabel balanceRaw={balances?.x ?? null} decimals={tokX.decimals} symbol={tokX.symbol} /></span>}
             value={xAmount}
-            suffix="SOL"
+            suffix={tokX.symbol}
             onChange={setXAmount}
           />
-          <PctButtons balanceRaw={balances?.sol ?? null} decimals={TOKENS.SOL.decimals} reserveRaw={SOL_RESERVE_LAMPORTS} onPick={setXAmount} />
+          <PctButtons balanceRaw={balances?.x ?? null} decimals={tokX.decimals} reserveRaw={xIsSol ? SOL_RESERVE_LAMPORTS : undefined} onPick={setXAmount} />
         </div>
         <div>
           <Field
-            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>USDC amount <BalLabel balanceRaw={balances?.usdc ?? null} decimals={TOKENS.USDC.decimals} symbol="USDC" /></span>}
+            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>{tokY.symbol} amount <BalLabel balanceRaw={balances?.y ?? null} decimals={tokY.decimals} symbol={tokY.symbol} /></span>}
             value={yAmount}
-            suffix="USDC"
+            suffix={tokY.symbol}
             onChange={setYAmount}
           />
-          <PctButtons balanceRaw={balances?.usdc ?? null} decimals={TOKENS.USDC.decimals} onPick={setYAmount} />
+          <PctButtons balanceRaw={balances?.y ?? null} decimals={tokY.decimals} onPick={setYAmount} />
         </div>
       </div>
 

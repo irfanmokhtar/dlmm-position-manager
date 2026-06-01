@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PositionInfo } from "@/lib/types";
+import { PoolResponse, PositionInfo } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
 import { useWallet } from "@/lib/wallet-context";
 import { I, PanelCard, Field, sx } from "@/components/strata/ui";
@@ -10,11 +10,13 @@ import { ActionResult } from "./ActionResult";
 const grid2 = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } as const;
 
 export function RemovePanel({
+  pool,
   positions,
   onDone,
   lockedPosition,
   draft,
 }: {
+  pool: PoolResponse;
   positions: PositionInfo[];
   onDone: () => void;
   lockedPosition?: PositionInfo;
@@ -63,6 +65,7 @@ export function RemovePanel({
     try {
       const r = await postJson<ActionResponse>("/api/liquidity/remove", {
         dryRun,
+        pool: pool.pool.address,
         wallet: selected || undefined,
         positionPubKey: target,
         fromBinId,

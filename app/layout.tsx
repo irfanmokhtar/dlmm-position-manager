@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "STRATA — DLMM Position Manager",
-  description: "Single-pool Meteora DLMM (SOL/USDC) manager",
+  description: "Multi-pool Meteora DLMM position manager",
 };
 
 export default function RootLayout({

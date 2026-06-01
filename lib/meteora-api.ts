@@ -76,6 +76,31 @@ export interface WalletTotalClaims {
   total_claims_sol: string;
 }
 
+// `/portfolio/open` → GetOpenPortfolioResponse (subset we consume). Lists every
+// pool the wallet holds an open position in, with token symbols + current price
+// the on-chain SDK can't supply. Verified against the OpenAPI spec.
+export interface PoolOpenPortfolioItem {
+  poolAddress: string;
+  binStep: number;
+  tokenXMint: string;
+  tokenYMint: string;
+  tokenX: string; // token X symbol
+  tokenY: string; // token Y symbol
+  poolPrice?: string | number | null;
+  pnl?: string | number | null;
+  unclaimedFees?: string | number | null;
+  openPositionCount?: number;
+  listPositions?: string[];
+  [k: string]: unknown;
+}
+
+export interface GetOpenPortfolioResponse {
+  pools: PoolOpenPortfolioItem[];
+  totalPositions?: number;
+  solPrice?: string | null;
+  [k: string]: unknown;
+}
+
 export const meteoraApi = {
   pool: (address: string) => get<DataApiPool>(`/pools/${address}`),
 
@@ -98,7 +123,7 @@ export const meteoraApi = {
     get<WalletTotalClaims>(`/wallets/${wallet}/pools/${poolAddress}/total_claims`),
 
   portfolioOpen: (wallet: string) =>
-    get<unknown>(`/portfolio/open`, { wallet }),
+    get<GetOpenPortfolioResponse>(`/portfolio/open`, { user: wallet, page_size: 50 }),
 
   portfolioTotal: (wallet: string) =>
     get<unknown>(`/portfolio/total`, { wallet }),

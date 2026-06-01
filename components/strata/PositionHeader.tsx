@@ -32,6 +32,8 @@ export function PositionHeader({
 }) {
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
+  const symX = pool.pool.tokenX.symbol;
+  const symY = pool.pool.tokenY.symbol;
   const price = Number(pool.activeBin.pricePerToken);
 
   const sol = toUi(position.totalXAmount, dx);
@@ -68,7 +70,7 @@ export function PositionHeader({
         <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
           <button className="btn btn-ghost btn-sm" onClick={onBack}>{I.arrowL} Positions</button>
           <span style={{ color: "var(--text-3)" }}>/</span>
-          <TokenPair />
+          <TokenPair x={symX} y={symY} />
           <span className="mono" style={{ color: "var(--text-3)", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
             {shortKey(position.publicKey, 6)}
           </span>
@@ -84,10 +86,10 @@ export function PositionHeader({
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1fr 1fr", gap: 24 }}>
-        <Stat label="Position value" value={fmtUsd(value, { dec: 2 })} sub={`${sol.toFixed(3)} SOL + ${usdc.toFixed(2)} USDC`} size="lg" />
+        <Stat label="Position value" value={fmtUsd(value, { dec: 2 })} sub={`${sol.toFixed(3)} ${symX} + ${usdc.toFixed(2)} ${symY}`} size="lg" />
         <Stat label="Range" value={`${position.lowerBinId}–${position.upperBinId}`} sub={`${width} bins · ±${rangePct.toFixed(2)}%`} />
         <Stat label="Price band" value={`$${loPrice.toFixed(2)}–$${hiPrice.toFixed(2)}`} />
-        <Stat label="Unclaimed fees" value={`$${feeUsd.toFixed(2)}`} accent="var(--success)" sub={`${toUi(position.feeX, dx).toFixed(4)} SOL · ${toUi(position.feeY, dy).toFixed(2)} USDC`} />
+        <Stat label="Unclaimed fees" value={`$${feeUsd.toFixed(2)}`} accent="var(--success)" sub={`${toUi(position.feeX, dx).toFixed(4)} ${symX} · ${toUi(position.feeY, dy).toFixed(2)} ${symY}`} />
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div className="label">PnL</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>

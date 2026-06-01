@@ -7,10 +7,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    const walletId = new URL(req.url).searchParams.get("wallet") ?? undefined;
+    const sp = new URL(req.url).searchParams;
+    const walletId = sp.get("wallet") ?? undefined;
+    const pool = sp.get("pool")?.trim() || env.POOL_ADDRESS;
     const wallet = getWalletPublicKey(walletId).toBase58();
     const [pnl, portfolioOpen, portfolioTotal] = await Promise.allSettled([
-      meteoraApi.positionPnl(env.POOL_ADDRESS, wallet),
+      meteoraApi.positionPnl(pool, wallet),
       meteoraApi.portfolioOpen(wallet),
       meteoraApi.portfolioTotal(wallet),
     ]);

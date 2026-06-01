@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PositionInfo } from "@/lib/types";
+import { PoolResponse, PositionInfo } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
-import { useWallet } from "@/lib/wallet-context";
+import { useWallet, useTokenBalances } from "@/lib/wallet-context";
 import { I, PanelCard, Seg, Field, PctButtons, BalLabel, sx } from "@/components/strata/ui";
 import { TOKENS, SOL_RESERVE_LAMPORTS } from "@/lib/constants";
 import { ActionResult } from "./ActionResult";
@@ -11,15 +11,21 @@ import { ActionResult } from "./ActionResult";
 const grid2 = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } as const;
 
 export function RebalancePanel({
+  pool,
   positions,
   onDone,
   lockedPosition,
 }: {
+  pool: PoolResponse;
   positions: PositionInfo[];
   onDone: () => void;
   lockedPosition?: PositionInfo;
 }) {
-  const { selected, balances } = useWallet();
+  const { selected } = useWallet();
+  const { balances, refresh: refreshBalances } = useTokenBalances(pool.pool.address);
+  const tokX = pool.pool.tokenX;
+  const tokY = pool.pool.tokenY;
+  const xIsSol = tokX.mint === TOKENS.SOL.mint;
   const [target, setTarget] = useState(lockedPosition?.publicKey ?? positions[0]?.publicKey ?? "");
   const [strategy, setStrategy] = useState<"Spot" | "Curve" | "BidAsk">("Spot");
   const [withdrawXBps, setWithdrawXBps] = useState(10000);
@@ -42,6 +48,7 @@ export function RebalancePanel({
     try {
       const r = await postJson<ActionResponse>("/api/position/rebalance", {
         dryRun,
+        pool: pool.pool.address,
         wallet: selected || undefined,
         positionPubKey: target,
         strategy,
@@ -55,7 +62,10 @@ export function RebalancePanel({
       if (dryRun) setPreviewOk(Boolean(r.preview?.ok));
       else {
         setPreviewOk(false);
-        if (r.ok) onDone();
+        if (r.ok) {
+          onDone();
+          refreshBalances();
+        }
       }
     } catch (e) {
       setRes({ dryRun, preview: { txCount: 0, ok: false, error: String(e) } });
@@ -95,14 +105,14 @@ export function RebalancePanel({
 
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-          <div className={sx.label}>Withdraw SOL</div>
+          <div className={sx.label}>Withdraw {tokX.symbol}</div>
           <span className="mono num" style={{ fontWeight: 600 }}>{(withdrawXBps / 100).toFixed(0)}%</span>
         </div>
         <input type="range" min={0} max={10000} value={withdrawXBps} onChange={(e) => setWithdrawXBps(Number(e.target.value))} />
       </div>
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-          <div className={sx.label}>Withdraw USDC</div>
+          <div className={sx.label}>Withdraw {tokY.symbol}</div>
           <span className="mono num" style={{ fontWeight: 600 }}>{(withdrawYBps / 100).toFixed(0)}%</span>
         </div>
         <input type="range" min={0} max={10000} value={withdrawYBps} onChange={(e) => setWithdrawYBps(Number(e.target.value))} />
@@ -111,21 +121,21 @@ export function RebalancePanel({
       <div style={grid2}>
         <div>
           <Field
-            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>Top-up SOL <BalLabel balanceRaw={balances?.sol ?? null} decimals={TOKENS.SOL.decimals} symbol="SOL" /></span>}
+            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>Top-up {tokX.symbol} <BalLabel balanceRaw={balances?.x ?? null} decimals={tokX.decimals} symbol={tokX.symbol} /></span>}
             value={topUpX}
-            suffix="SOL"
+            suffix={tokX.symbol}
             onChange={setTopUpX}
           />
-          <PctButtons balanceRaw={balances?.sol ?? null} decimals={TOKENS.SOL.decimals} reserveRaw={SOL_RESERVE_LAMPORTS} onPick={setTopUpX} />
+          <PctButtons balanceRaw={balances?.x ?? null} decimals={tokX.decimals} reserveRaw={xIsSol ? SOL_RESERVE_LAMPORTS : undefined} onPick={setTopUpX} />
         </div>
         <div>
           <Field
-            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>Top-up USDC <BalLabel balanceRaw={balances?.usdc ?? null} decimals={TOKENS.USDC.decimals} symbol="USDC" /></span>}
+            label={<span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>Top-up {tokY.symbol} <BalLabel balanceRaw={balances?.y ?? null} decimals={tokY.decimals} symbol={tokY.symbol} /></span>}
             value={topUpY}
-            suffix="USDC"
+            suffix={tokY.symbol}
             onChange={setTopUpY}
           />
-          <PctButtons balanceRaw={balances?.usdc ?? null} decimals={TOKENS.USDC.decimals} onPick={setTopUpY} />
+          <PctButtons balanceRaw={balances?.y ?? null} decimals={tokY.decimals} onPick={setTopUpY} />
         </div>
         <Field label="Active-bin slippage" value={slip} type="number" onChange={setSlip} />
       </div>

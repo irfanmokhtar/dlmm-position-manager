@@ -8,7 +8,7 @@ import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { PositionLiqChart } from "./PositionLiqChart";
-import { I, Pill, Stat, TokenPair, shortKey, fmtUsd } from "./ui";
+import { I, Pill, Stat, TokenPair, shortKey, fmtUsd, sx } from "./ui";
 
 const RAIL_W = 480;
 
@@ -26,6 +26,8 @@ export function PositionRail({
   positions,
   selected,
   createMode,
+  createPools,
+  onCreatePoolChange,
   onClose,
   onDone,
 }: {
@@ -33,6 +35,9 @@ export function PositionRail({
   positions: PositionsResponse;
   selected: PositionInfo | null;
   createMode: boolean;
+  // when creating a new position: the pools the wallet can target + a setter
+  createPools?: { address: string; pool: PoolResponse }[];
+  onCreatePoolChange?: (address: string) => void;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -40,6 +45,8 @@ export function PositionRail({
   const router = useRouter();
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
+  const symX = pool.pool.tokenX.symbol;
+  const symY = pool.pool.tokenY.symbol;
   const price = Number(pool.activeBin.pricePerToken);
 
   const railShell: React.CSSProperties = {
@@ -69,6 +76,23 @@ export function PositionRail({
           <button className="btn btn-sm btn-ghost btn-icon" aria-label="Close" onClick={onClose}>{I.close}</button>
         </div>
         <div style={bodyStyle}>
+          {createPools && createPools.length > 1 && (
+            <div>
+              <div className="label" style={{ marginBottom: 6 }}>Pool</div>
+              <select
+                className={sx.inputText}
+                value={pool.pool.address}
+                onChange={(e) => onCreatePoolChange?.(e.target.value)}
+                style={{ width: "100%" }}
+              >
+                {createPools.map((cp) => (
+                  <option key={cp.address} value={cp.address}>
+                    {cp.pool.pool.tokenX.symbol} / {cp.pool.pool.tokenY.symbol} · {shortKey(cp.address, 4)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <AddLiquidityPanel pool={pool} positions={positions.positions} onDone={onDone} />
         </div>
       </aside>
@@ -90,7 +114,7 @@ export function PositionRail({
       <div style={headerStyle}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <button className="btn btn-icon btn-ghost btn-sm" aria-label="Close" onClick={onClose}>{I.arrowL}</button>
-          <TokenPair />
+          <TokenPair x={symX} y={symY} />
           <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>{shortKey(selected.publicKey, 5)}</span>
           {inRange ? <Pill kind="in" dot="pulse">in range</Pill> : <Pill kind="out">out</Pill>}
         </div>
@@ -115,7 +139,7 @@ export function PositionRail({
         {/* compact stats */}
         <div className="card" style={{ padding: "14px 16px" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 14 }}>
-            <Stat label="Value" value={fmtUsd(value, { dec: 0 })} sub={`${sol.toFixed(2)} SOL + ${usdc.toFixed(0)} USDC`} size="lg" />
+            <Stat label="Value" value={fmtUsd(value, { dec: 0 })} sub={`${sol.toFixed(2)} ${symX} + ${usdc.toFixed(0)} ${symY}`} size="lg" />
             <Stat label="Range" value={`${width} bins`} sub={`${selected.lowerBinId}–${selected.upperBinId}`} />
             <Stat label="Unclaimed" value={`$${feeUsd.toFixed(2)}`} accent="var(--success)" />
           </div>
@@ -148,9 +172,9 @@ export function PositionRail({
           <button aria-current={tab === "rebalance"} onClick={() => setTab("rebalance")}>Rebalance</button>
         </div>
         {tab === "add" && <AddLiquidityPanel pool={pool} {...panelProps} />}
-        {tab === "remove" && <RemovePanel {...panelProps} />}
-        {tab === "resize" && <ResizePanel {...panelProps} />}
-        {tab === "rebalance" && <RebalancePanel {...panelProps} />}
+        {tab === "remove" && <RemovePanel pool={pool} {...panelProps} />}
+        {tab === "resize" && <ResizePanel pool={pool} {...panelProps} />}
+        {tab === "rebalance" && <RebalancePanel pool={pool} {...panelProps} />}
 
         {/* gesture hints (planned) */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

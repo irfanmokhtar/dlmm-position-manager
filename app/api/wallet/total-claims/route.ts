@@ -11,9 +11,11 @@ export const dynamic = "force-dynamic";
 // no serialize() is needed.
 export async function GET(req: NextRequest) {
   try {
-    const walletParam = new URL(req.url).searchParams.get("wallet") ?? undefined;
+    const sp = new URL(req.url).searchParams;
+    const walletParam = sp.get("wallet") ?? undefined;
+    const pool = sp.get("pool")?.trim() || env.POOL_ADDRESS;
     const user = getWalletPublicKey(walletParam).toBase58();
-    const r = await meteoraApi.totalClaims(user, env.POOL_ADDRESS);
+    const r = await meteoraApi.totalClaims(user, pool);
 
     const body: WalletTotalClaimsResponse = {
       totalClaimsUsd: r.total_claims_usd,

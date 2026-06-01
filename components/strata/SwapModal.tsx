@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { SwapPanel } from "@/components/SwapPanel";
+import { PoolResponse } from "@/lib/types";
 import { I, TokenPair } from "./ui";
 
-export function SwapModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function SwapModal({ pool, onClose, onDone }: { pool: PoolResponse; onClose: () => void; onDone: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -28,9 +29,9 @@ export function SwapModal({ onClose, onDone }: { onClose: () => void; onDone: ()
           <button className="btn btn-icon btn-ghost btn-sm" aria-label="Close" onClick={onClose}>{I.close}</button>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <TokenPair />
+          <TokenPair x={pool.pool.tokenX.symbol} y={pool.pool.tokenY.symbol} />
         </div>
-        <SwapPanel onDone={onDone} />
+        <SwapPanel pool={pool} onDone={onDone} />
       </div>
     </div>
   );

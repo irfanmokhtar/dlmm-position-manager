@@ -23,6 +23,8 @@ export function BinChart({
 }) {
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
+  const symX = pool.pool.tokenX.symbol;
+  const symY = pool.pool.tokenY.symbol;
   const activeId = pool.activeBin.binId;
 
   const ownedBins = new Set<number>();
@@ -101,10 +103,10 @@ export function BinChart({
       </ResponsiveContainer>
       <div style={{ display: "flex", gap: 16, marginTop: 6, fontSize: "var(--text-xs)", color: "var(--text-3)" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <span style={{ width: 8, height: 8, background: "var(--token-x)", borderRadius: 1 }} /> SOL bins (above active)
+          <span style={{ width: 8, height: 8, background: "var(--token-x)", borderRadius: 1 }} /> {symX} bins (above active)
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <span style={{ width: 8, height: 8, background: "var(--token-y)", borderRadius: 1 }} /> USDC bins (below active)
+          <span style={{ width: 8, height: 8, background: "var(--token-y)", borderRadius: 1 }} /> {symY} bins (below active)
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
           <span style={{ width: 8, height: 8, background: "var(--token-x)", borderRadius: 1, opacity: 0.32 }} /> not in your range

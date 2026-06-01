@@ -3,6 +3,7 @@
 export interface TokenInfo {
   mint: string;
   decimals: number;
+  symbol: string;
 }
 
 export interface BinData {
@@ -55,6 +56,26 @@ export interface PositionsResponse {
   positions: PositionInfo[];
 }
 
+// One pool the active wallet holds open positions in, as returned by
+// /api/portfolio. Carries enough to render a pool group on the home dashboard;
+// full bins/fees are fetched per-pool via /api/pool?pool= when a panel needs them.
+export interface PoolGroup {
+  pool: {
+    address: string;
+    binStep: number;
+    tokenX: TokenInfo;
+    tokenY: TokenInfo;
+  };
+  activeBinId: number;
+  activeBin: { binId: number; price: string; pricePerToken: string };
+  positions: PositionInfo[];
+}
+
+export interface PortfolioResponse {
+  owner: string;
+  pools: PoolGroup[];
+}
+
 // Per-position PnL/analytics from the Meteora data API (client-safe subset).
 export interface PositionPnL {
   positionAddress: string;
@@ -82,10 +103,11 @@ export interface WalletTotalClaimsResponse {
   lastRewardClaimTime?: string | null;
 }
 
-// Active wallet's available (uninvested) balances, raw base units as strings.
+// Active wallet's available (uninvested) balances for the active pool's two
+// tokens, raw base units as strings. `x`/`y` track the pool's tokenX/tokenY.
 export interface WalletBalanceResponse {
-  sol: string; // lamports
-  usdc: string; // micro-USDC
+  x: string;
+  y: string;
 }
 
 // raw amount string -> human number using token decimals

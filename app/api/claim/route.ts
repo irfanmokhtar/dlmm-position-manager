@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   type: z.enum(["fees", "all"]).default("fees"), // fees only, or fees + LM rewards
+  pool: z.string().optional(),
   wallet: z.string().optional(),
   dryRun: z.boolean().default(true),
 });
@@ -15,7 +16,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   try {
     const body = Body.parse(await req.json());
-    const dlmm = await getDlmm();
+    const dlmm = await getDlmm(body.pool);
     const wallet = getWallet(body.wallet);
     const owner = wallet.publicKey;
     const { userPositions } = await dlmm.getPositionsByUserAndLbPair(owner);
