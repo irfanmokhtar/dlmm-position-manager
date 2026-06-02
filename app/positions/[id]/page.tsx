@@ -14,6 +14,7 @@ import { PositionBinBreakdown } from "@/components/strata/PositionBinBreakdown";
 import { AddLiquidityPanel } from "@/components/AddLiquidityPanel";
 import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
+import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
@@ -31,13 +32,15 @@ const MODES: { key: Exclude<ChartMode, null>; label: string }[] = [
   { key: "add", label: "Add" },
   { key: "remove", label: "Remove" },
   { key: "resize", label: "Resize" },
+  { key: "recenter", label: "Recenter" },
   { key: "rebalance", label: "Rebalance" },
 ];
 const MODE_HINTS: Record<Exclude<ChartMode, null>, string> = {
   add: "Drag the dashed slot endpoints to set the band to top up — release pre-fills Add.",
   remove: "Drag the red pips for the band · drag the % bar for amount — release pre-fills Remove.",
   resize: "Drag the LO / HI edges to widen or narrow — release pre-fills Resize.",
-  rebalance: "Drag the grip to recenter (rebalances on the active bin) — release jumps to Rebalance.",
+  recenter: "Drag the grip to recenter on the active bin — release jumps to Recenter.",
+  rebalance: "Drag the band endpoints to pick the range to reshape — release pre-fills Rebalance.",
 };
 
 export default function PositionPage() {
@@ -57,6 +60,7 @@ export default function PositionPage() {
   const [addDraft, setAddDraft] = useState<{ minBinId: number; maxBinId: number; key: number }>();
   const [removeDraft, setRemoveDraft] = useState<{ fromBinId: number; toBinId: number; bps: number; key: number }>();
   const [resizeDraft, setResizeDraft] = useState<{ lower?: { action: "increase" | "decrease"; length: number }; upper?: { action: "increase" | "decrease"; length: number }; key: number }>();
+  const [rebalanceDraft, setRebalanceDraft] = useState<{ fromBinId: number; toBinId: number; key: number }>();
   const [highlight, setHighlight] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<ChartMode>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
@@ -65,10 +69,19 @@ export default function PositionPage() {
     const key = draftKey.current + 1;
     draftKey.current = key;
     const panelId =
-      g.type === "add" ? "add-panel" : g.type === "withdraw" ? "remove-panel" : g.type === "resize" ? "resize-panel" : "rebalance-panel";
+      g.type === "add"
+        ? "add-panel"
+        : g.type === "withdraw"
+          ? "remove-panel"
+          : g.type === "resize"
+            ? "resize-panel"
+            : g.type === "reshape"
+              ? "rebalance-panel"
+              : "recenter-panel";
     if (g.type === "add") setAddDraft({ minBinId: g.minBinId, maxBinId: g.maxBinId, key });
     else if (g.type === "withdraw") setRemoveDraft({ fromBinId: g.fromBinId, toBinId: g.toBinId, bps: g.bps, key });
     else if (g.type === "resize") setResizeDraft({ lower: g.lower, upper: g.upper, key });
+    else if (g.type === "reshape") setRebalanceDraft({ fromBinId: g.fromBinId, toBinId: g.toBinId, key });
     document.getElementById(panelId)?.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlight(panelId);
     window.setTimeout(() => setHighlight((h) => (h === panelId ? null : h)), 1500);
@@ -238,8 +251,11 @@ export default function PositionPage() {
               <div id="resize-panel" style={ring("resize-panel")}>
                 <ResizePanel pool={pool} {...panelBase} draft={resizeDraft} />
               </div>
+              <div id="recenter-panel" style={ring("recenter-panel")}>
+                <RecenterPanel pool={pool} {...panelBase} />
+              </div>
               <div id="rebalance-panel" style={ring("rebalance-panel")}>
-                <RebalancePanel pool={pool} {...panelBase} />
+                <RebalancePanel pool={pool} {...panelBase} draft={rebalanceDraft} />
               </div>
             </div>
           </>

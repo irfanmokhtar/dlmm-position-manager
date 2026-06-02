@@ -15,11 +15,12 @@ export type ChartGesture =
   | { type: "resize"; lower?: ResizeOp; upper?: ResizeOp }
   | { type: "recenter"; shiftBins: number }
   | { type: "withdraw"; fromBinId: number; toBinId: number; bps: number }
-  | { type: "add"; minBinId: number; maxBinId: number };
+  | { type: "add"; minBinId: number; maxBinId: number }
+  | { type: "reshape"; fromBinId: number; toBinId: number };
 
-// Which gesture's marker is currently armed (matches the four action panels).
+// Which gesture's marker is currently armed (matches the action panels).
 // `null` shows no marker — the chart is read-only until the user picks one.
-export type ChartMode = "add" | "remove" | "resize" | "rebalance" | null;
+export type ChartMode = "add" | "remove" | "resize" | "recenter" | "rebalance" | null;
 
 type Drag =
   | { kind: "lo"; lo: number }
@@ -147,9 +148,11 @@ export function PositionLiqChart({
   // interactive. Non-interactive (rail preview) draws no markers — just the
   // position liquidity bars.
   const showResize = interactive && mode === "resize";
-  const showRebalance = interactive && mode === "rebalance";
+  const showRecenter = interactive && mode === "recenter";
   const showRemove = interactive && mode === "remove";
   const showAdd = interactive && mode === "add";
+  // The new "rebalance" reshape reuses the add-band range picker.
+  const showReshape = interactive && mode === "rebalance";
 
   // draft-aware geometry (reflects an in-flight drag); when idle in resize mode
   // the edges hold the last pulled band so they line up with the form's bin count
@@ -274,9 +277,13 @@ export function PositionLiqChart({
         onGesture({ type: "withdraw", fromBinId: Math.min(d.wLo, d.wHi), toBinId: Math.max(d.wLo, d.wHi), bps: Math.round(d.pct * 100) });
         break;
       case "alo":
-      case "ahi":
-        onGesture({ type: "add", minBinId: Math.min(d.aLo, d.aHi), maxBinId: Math.max(d.aLo, d.aHi) });
+      case "ahi": {
+        const lo = Math.min(d.aLo, d.aHi);
+        const hi = Math.max(d.aLo, d.aHi);
+        if (mode === "rebalance") onGesture({ type: "reshape", fromBinId: lo, toBinId: hi });
+        else onGesture({ type: "add", minBinId: lo, maxBinId: hi });
         break;
+      }
     }
   };
 
@@ -291,7 +298,7 @@ export function PositionLiqChart({
   } else if (drag && "pct" in drag) {
     readout = `Withdraw ${drag.pct}% · bins ${wLo}–${wHi}`;
   } else if (drag && "aLo" in drag) {
-    readout = `Add band · bins ${aLo}–${aHi}`;
+    readout = `${mode === "rebalance" ? "Reshape" : "Add"} band · bins ${aLo}–${aHi}`;
   }
 
   return (
@@ -394,7 +401,7 @@ export function PositionLiqChart({
           <EdgeHandle x={x(dHi + 1)} top={PAD.t - 4} bottom={H - PAD.b + 4} side="right" label="HI" onPointerDown={start({ kind: "hi", hi: dHi })} interactive={interactive} />
         </>
       )}
-      {showRebalance && (
+      {showRecenter && (
         <CenterGrip
           x={(x(dLo) + x(dHi + 1)) / 2}
           y={PAD.t - 22}
@@ -437,7 +444,7 @@ export function PositionLiqChart({
           </>
         );
       })()}
-      {showAdd && (
+      {(showAdd || showReshape) && (
         <AddBandSlot
           x1={x(aLo)}
           x2={x(aHi + 1)}

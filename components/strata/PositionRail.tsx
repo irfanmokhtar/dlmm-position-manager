@@ -6,6 +6,7 @@ import { PoolResponse, PositionInfo, PositionsResponse, toUi } from "@/lib/types
 import { AddLiquidityPanel } from "@/components/AddLiquidityPanel";
 import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
+import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { PositionLiqChart } from "./PositionLiqChart";
 import { I, Pill, Stat, TokenPair, shortKey, fmtUsd, sx } from "./ui";
@@ -19,7 +20,7 @@ const HINTS: { c: string; s: string; t: string }[] = [
   { c: "var(--accent-1)", s: "+", t: "Drop slot to add band" },
 ];
 
-type Tab = "add" | "remove" | "resize" | "rebalance";
+type Tab = "add" | "remove" | "resize" | "recenter" | "rebalance";
 
 export function PositionRail({
   pool,
@@ -169,11 +170,13 @@ export function PositionRail({
           <button aria-current={tab === "add"} onClick={() => setTab("add")}>Add</button>
           <button aria-current={tab === "remove"} onClick={() => setTab("remove")}>Remove</button>
           <button aria-current={tab === "resize"} onClick={() => setTab("resize")}>Resize</button>
+          <button aria-current={tab === "recenter"} onClick={() => setTab("recenter")}>Recenter</button>
           <button aria-current={tab === "rebalance"} onClick={() => setTab("rebalance")}>Rebalance</button>
         </div>
         {tab === "add" && <AddLiquidityPanel pool={pool} {...panelProps} />}
         {tab === "remove" && <RemovePanel pool={pool} {...panelProps} />}
         {tab === "resize" && <ResizePanel pool={pool} {...panelProps} />}
+        {tab === "recenter" && <RecenterPanel pool={pool} {...panelProps} />}
         {tab === "rebalance" && <RebalancePanel pool={pool} {...panelProps} />}
 
         {/* gesture hints (planned) */}

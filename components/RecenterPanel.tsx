@@ -10,7 +10,7 @@ import { ActionResult } from "./ActionResult";
 
 const grid2 = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } as const;
 
-export function RebalancePanel({
+export function RecenterPanel({
   pool,
   positions,
   onDone,
@@ -46,7 +46,7 @@ export function RebalancePanel({
     setBusy(true);
     setRes(null);
     try {
-      const r = await postJson<ActionResponse>("/api/position/rebalance", {
+      const r = await postJson<ActionResponse>("/api/position/recenter", {
         dryRun,
         pool: pool.pool.address,
         wallet: selected || undefined,
@@ -75,19 +75,19 @@ export function RebalancePanel({
   }
 
   function execute() {
-    if (confirm("Rebalance? This withdraws (per the % below) and redeposits across a recentered range.")) run(false);
+    if (confirm("Recenter? This withdraws (per the % below) and redeposits across a recentered range.")) run(false);
   }
 
   if (positions.length === 0) {
     return (
-      <PanelCard icon={I.target} title="Rebalance · recenter" accent="var(--accent-1)">
-        <div style={{ fontSize: "var(--text-sm)", color: "var(--text-3)" }}>No positions to rebalance.</div>
+      <PanelCard icon={I.target} title="Recenter" accent="var(--accent-1)">
+        <div style={{ fontSize: "var(--text-sm)", color: "var(--text-3)" }}>No positions to recenter.</div>
       </PanelCard>
     );
   }
 
   return (
-    <PanelCard icon={I.target} title="Rebalance · recenter" accent="var(--accent-1)">
+    <PanelCard icon={I.target} title="Recenter" accent="var(--accent-1)">
       {!lockedPosition && (
         <div>
           <div className={sx.label} style={{ marginBottom: 6 }}>Position</div>
@@ -151,7 +151,7 @@ export function RebalancePanel({
           {busy ? "…" : "Preview (simulate)"}
         </button>
         <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy || !previewOk} onClick={execute}>
-          {I.target} Rebalance
+          {I.target} Recenter
         </button>
       </div>
 
