@@ -18,7 +18,7 @@ import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
-import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse } from "@/lib/types";
+import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse, ProjectedBin } from "@/lib/types";
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
@@ -64,6 +64,8 @@ export default function PositionPage() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<ChartMode>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  // Previewed projection from whichever panel last ran a successful dry-run.
+  const [projected, setProjected] = useState<ProjectedBin[] | null>(null);
 
   const handleGesture = useCallback((g: ChartGesture) => {
     const key = draftKey.current + 1;
@@ -216,6 +218,7 @@ export default function PositionPage() {
                       }
                     : undefined
                 }
+                projectedBinData={projected ?? undefined}
               />
               <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: "var(--text-xs)", color: "var(--text-3)", paddingTop: 8, borderTop: "1px solid var(--border-1)" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -243,19 +246,19 @@ export default function PositionPage() {
                 pre-fill the matching panel (highlighted briefly on release). */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--gap-card)", alignItems: "start" }}>
               <div id="add-panel" style={ring("add-panel")}>
-                <AddLiquidityPanel pool={pool} {...panelBase} draft={addDraft} />
+                <AddLiquidityPanel pool={pool} {...panelBase} draft={addDraft} onProjected={setProjected} />
               </div>
               <div id="remove-panel" style={ring("remove-panel")}>
-                <RemovePanel pool={pool} {...panelBase} draft={removeDraft} />
+                <RemovePanel pool={pool} {...panelBase} draft={removeDraft} onProjected={setProjected} />
               </div>
               <div id="resize-panel" style={ring("resize-panel")}>
-                <ResizePanel pool={pool} {...panelBase} draft={resizeDraft} />
+                <ResizePanel pool={pool} {...panelBase} draft={resizeDraft} onProjected={setProjected} />
               </div>
               <div id="recenter-panel" style={ring("recenter-panel")}>
-                <RecenterPanel pool={pool} {...panelBase} />
+                <RecenterPanel pool={pool} {...panelBase} onProjected={setProjected} />
               </div>
               <div id="rebalance-panel" style={ring("rebalance-panel")}>
-                <RebalancePanel pool={pool} {...panelBase} draft={rebalanceDraft} />
+                <RebalancePanel pool={pool} {...panelBase} draft={rebalanceDraft} onProjected={setProjected} />
               </div>
             </div>
           </>

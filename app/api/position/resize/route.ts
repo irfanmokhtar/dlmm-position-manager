@@ -7,6 +7,8 @@ import { getDlmm } from "@/lib/dlmm";
 import { getWallet } from "@/lib/solana";
 import { previewTransactions, sendTransactions } from "@/lib/tx";
 import { MAX_POSITION_BINS } from "@/lib/constants";
+import { ProjectionBuilder } from "@/lib/projection";
+import { binIdToPrice } from "@/lib/binmath";
 
 export const dynamic = "force-dynamic";
 
@@ -131,9 +133,37 @@ export async function POST(req: Request) {
 
     if (body.dryRun) {
       const preview = await previewTransactions(txs, wallet);
+      // Projected state: current holdings minus the doomed (shrunk) bins, plus
+      // empty bins appended on any grown side. Resize never reshapes liquidity.
+      const proj = new ProjectionBuilder();
+      const isDoomed = (binId: number) =>
+        doomed.some((r) => binId >= r.fromBinId && binId <= r.toBinId);
+      for (const bin of positionBinData) {
+        if (isDoomed(bin.binId)) continue;
+        proj.add(
+          bin.binId,
+          bin.pricePerToken,
+          new BN(bin.positionXAmount || "0"),
+          new BN(bin.positionYAmount || "0"),
+        );
+      }
+      const active = await dlmm.getActiveBin();
+      const activePrice = Number(active.pricePerToken);
+      const binStep = dlmm.lbPair.binStep;
+      const growLower = body.lower?.action === "increase" ? body.lower.length : 0;
+      const growUpper = body.upper?.action === "increase" ? body.upper.length : 0;
+      for (let i = 1; i <= growLower; i++) {
+        const id = lowerBinId - i;
+        proj.ensure(id, String(binIdToPrice(id, active.binId, activePrice, binStep)));
+      }
+      for (let i = 1; i <= growUpper; i++) {
+        const id = upperBinId + i;
+        proj.ensure(id, String(binIdToPrice(id, active.binId, activePrice, binStep)));
+      }
       return NextResponse.json({
         dryRun: true,
         preview,
+        projected: proj.build(),
         autoEmpty,
         note: anyDecrease
           ? emptied

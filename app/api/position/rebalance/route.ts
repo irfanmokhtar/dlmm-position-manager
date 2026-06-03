@@ -15,6 +15,9 @@ import { getConnection, getWallet } from "@/lib/solana";
 import { instructionsToTxs, previewTransactions, sendTransactions } from "@/lib/tx";
 import { buildBlendedDistribution, STRATEGY_TYPE } from "@/lib/strategies";
 import { toRaw } from "@/lib/amount";
+import { ProjectionBuilder } from "@/lib/projection";
+import { binIdToPrice } from "@/lib/binmath";
+import type { ProjectedBin } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +94,7 @@ export async function POST(req: Request) {
 
     let txs: Transaction[];
     let summary: Record<string, number>;
+    let projected: ProjectedBin[] | undefined;
 
     if (body.shape.type === "preset") {
       // ── Efficient single-instruction path ──
@@ -139,6 +143,15 @@ export async function POST(req: Request) {
         rebalanceIxs: rebalancePositionInstruction.length,
         txCount: txs.length,
       };
+      // Post-reshape per-bin state is exactly the rebalance sim's result.
+      if (body.dryRun) {
+        projected = sim.rebalancePosition.rebalancePositionBinData.map((b) => ({
+          binId: b.binId,
+          pricePerToken: b.pricePerToken,
+          xAmount: b.amountX.toString(),
+          yAmount: b.amountY.toString(),
+        }));
+      }
     } else {
       // ── Blend fallback: remove + add-by-weight (≤70 bins) ──
       const binCount = body.toBinId - body.fromBinId + 1;
@@ -193,6 +206,30 @@ export async function POST(req: Request) {
 
       txs = [...removeTxs, ...addTxs];
       summary = { removeTxs: removeTxs.length, addTxs: addTxs.length, txCount: txs.length };
+      // Projected = existing holdings scaled down by the withdraw bps over the
+      // range, then the re-added blend deposit folded back in per bin.
+      if (body.dryRun) {
+        const keep = new BN(10000).sub(wBps);
+        const proj = new ProjectionBuilder();
+        for (const bin of positionData.positionBinData) {
+          const inRange = bin.binId >= body.fromBinId && bin.binId <= body.toBinId;
+          const x = new BN(bin.positionXAmount || "0");
+          const y = new BN(bin.positionYAmount || "0");
+          proj.add(
+            bin.binId,
+            bin.pricePerToken,
+            inRange ? x.mul(keep).div(new BN(10000)) : x,
+            inRange ? y.mul(keep).div(new BN(10000)) : y,
+          );
+        }
+        const activePrice = Number((await dlmm.getActiveBin()).pricePerToken);
+        for (const d of xYAmountDistribution) {
+          const dxAmt = amountX.mul(d.xAmountBpsOfTotal).div(new BN(10000));
+          const dyAmt = amountY.mul(d.yAmountBpsOfTotal).div(new BN(10000));
+          proj.add(d.binId, String(binIdToPrice(d.binId, activeId, activePrice, binStep)), dxAmt, dyAmt);
+        }
+        projected = proj.build();
+      }
     }
 
     if (txs.length === 0) {
@@ -201,7 +238,7 @@ export async function POST(req: Request) {
 
     if (body.dryRun) {
       const preview = await previewTransactions(txs, wallet);
-      return NextResponse.json({ dryRun: true, summary, preview });
+      return NextResponse.json({ dryRun: true, summary, preview, projected });
     }
 
     const results = await sendTransactions(txs, wallet);

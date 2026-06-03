@@ -1,5 +1,7 @@
 // Client-side fetch helpers. Safe to import from "use client" components.
 
+import type { ProjectedBin } from "./types";
+
 export async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
@@ -36,4 +38,6 @@ export interface ActionResponse {
   results?: TxStepResult[];
   note?: string;
   summary?: Record<string, number>;
+  // Projected per-bin position state after the action lands (dry-run only).
+  projected?: ProjectedBin[];
 }

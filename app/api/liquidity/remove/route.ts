@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDlmm } from "@/lib/dlmm";
 import { getWallet } from "@/lib/solana";
 import { previewTransactions, sendTransactions } from "@/lib/tx";
+import { projectWithdraw } from "@/lib/projection";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,16 @@ export async function POST(req: Request) {
       const preview = await previewTransactions(txs, wallet);
       console.log("[remove] preview", { ok: preview.ok, txCount: preview.txCount, error: preview.error });
       if (preview.logs) console.log("[remove] sim logs\n" + preview.logs.join("\n"));
-      return NextResponse.json({ dryRun: true, preview });
+      // Projected post-withdraw state: scale the holdings in the selected range.
+      // A full claim+close empties everything; otherwise it's a proportional pull.
+      const { positionData } = await dlmm.getPosition(new PublicKey(body.positionPubKey));
+      const projected = projectWithdraw(
+        positionData.positionBinData,
+        body.fromBinId,
+        body.toBinId,
+        body.shouldClaimAndClose ? 10000 : body.bps,
+      );
+      return NextResponse.json({ dryRun: true, preview, projected });
     }
 
     const results = await sendTransactions(txs, wallet);

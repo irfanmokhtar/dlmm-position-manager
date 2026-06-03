@@ -8,7 +8,7 @@
 // opens the Preview → Execute flow). Without `interactive` the same markers are
 // drawn as static affordances (the rail uses this mode).
 import { useRef, useState } from "react";
-import { PoolResponse, PositionInfo, toUi } from "@/lib/types";
+import { PoolResponse, PositionInfo, ProjectedBin, toUi } from "@/lib/types";
 
 type ResizeOp = { action: "increase" | "decrease"; length: number };
 export type ChartGesture =
@@ -57,6 +57,7 @@ export function PositionLiqChart({
   removeBand,
   addBand,
   resizeBand,
+  projectedBinData,
 }: {
   pool: PoolResponse;
   position: PositionInfo;
@@ -71,6 +72,9 @@ export function PositionLiqChart({
   removeBand?: { lo: number; hi: number; pct: number };
   addBand?: { lo: number; hi: number };
   resizeBand?: { lo: number; hi: number };
+  // Projected post-action per-bin state from a successful Preview (dry-run).
+  // When set, a translucent "ghost" bar is drawn over each bin's current bar.
+  projectedBinData?: ProjectedBin[];
 }) {
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
@@ -94,9 +98,12 @@ export function PositionLiqChart({
   const PW = W - PAD.l - PAD.r;
   const PH = H - PAD.t - PAD.b;
 
-  // window: a little wider than the position so the surroundings are visible
-  const minId = Math.min(positionLo - 50, activeBinId - 22);
-  const maxId = Math.max(positionHi + 50, activeBinId + 22);
+  // window: a little wider than the position so the surroundings are visible.
+  // Include any projected bins so add/recenter bins outside the current range
+  // remain on-plot.
+  const projIds = projectedBinData?.map((b) => b.binId) ?? [];
+  const minId = Math.min(positionLo - 50, activeBinId - 22, ...projIds);
+  const maxId = Math.max(positionHi + 50, activeBinId + 22, ...projIds);
 
   // Bars reflect the POSITION's own per-bin holdings (matches the breakdown
   // card), not pool-wide liquidity — otherwise the active-bin neighborhood's
@@ -115,6 +122,23 @@ export function PositionLiqChart({
     solById.set(b.binId, sol);
     usdcById.set(b.binId, usdc);
     valueById.set(b.binId, sol * price + usdc);
+  }
+
+  // Projected (post-action) per-bin holdings, same shape as the current maps.
+  const hasProjection = !!projectedBinData && projectedBinData.length > 0;
+  const projValueById = new Map<number, number>();
+  const projSolById = new Map<number, number>();
+  const projUsdcById = new Map<number, number>();
+  if (projectedBinData) {
+    for (const b of projectedBinData) {
+      const price = priceById.get(b.binId) ?? Number(b.pricePerToken);
+      if (!priceById.has(b.binId)) priceById.set(b.binId, price);
+      const sol = toUi(b.xAmount, dx);
+      const usdc = toUi(b.yAmount, dy);
+      projSolById.set(b.binId, sol);
+      projUsdcById.set(b.binId, usdc);
+      projValueById.set(b.binId, sol * price + usdc);
+    }
   }
 
   const activePrice = priceById.get(activeBinId) ?? Number(pool.activeBin.pricePerToken);
@@ -136,7 +160,7 @@ export function PositionLiqChart({
   const binW = PW / n;
   const x = (binId: number) => PAD.l + (binId - minId) * binW;
   const xMid = (binId: number) => x(binId) + binW / 2;
-  const maxV = Math.max(1, ...bins.map((b) => b.valueUsd));
+  const maxV = Math.max(1, ...bins.map((b) => b.valueUsd), ...projValueById.values());
 
   // default (idle) marker geometry — illustrative sub-bands inside the range
   const wLo0 = clamp(positionLo + Math.round((positionHi - positionLo) * 0.15), positionLo, positionHi);
@@ -327,6 +351,10 @@ export function PositionLiqChart({
         <pattern id="plcHatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="6" stroke="var(--accent-1)" strokeWidth="1" opacity="0.55" />
         </pattern>
+        <linearGradient id="plcProj" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="var(--accent-1)" stopOpacity="0.5" />
+          <stop offset="1" stopColor="var(--accent-1)" stopOpacity="0.12" />
+        </linearGradient>
       </defs>
 
       {/* y grid */}
@@ -366,6 +394,44 @@ export function PositionLiqChart({
         const fill = b.side === "y" ? (owned ? "url(#plcOwnedY)" : "var(--token-y)") : owned ? "url(#plcOwnedX)" : "var(--token-x)";
         return <rect key={i} x={bx} y={by} width={bw} height={h} fill={fill} opacity={owned ? 1 : 0.28} rx={1} onMouseEnter={onEnter} onMouseLeave={onLeave} />;
       })}
+
+      {/* projected (post-action) bars — translucent ghost over the current bars */}
+      {hasProjection &&
+        bins.map((b, i) => {
+          const pv = projValueById.get(b.binId);
+          if (pv == null || pv <= 0) return null;
+          const h = Math.max(1.5, (pv / maxV) * PH);
+          const bx = x(b.binId) + 0.6;
+          const by = PAD.t + PH - h;
+          const bw = Math.max(1, binW - 1.2);
+          return (
+            <rect
+              key={"proj" + i}
+              x={bx}
+              y={by}
+              width={bw}
+              height={h}
+              fill="url(#plcProj)"
+              stroke="var(--accent-1)"
+              strokeWidth="0.6"
+              strokeDasharray="2 2"
+              opacity="0.9"
+              rx={1}
+              pointerEvents="none"
+            />
+          );
+        })}
+
+      {/* projected legend chip */}
+      {hasProjection && (
+        <g transform={`translate(${W - PAD.r - 96}, ${PAD.t - 22})`}>
+          <rect x="0" y="-11" width="96" height="16" rx="3" fill="var(--bg-2)" stroke="var(--accent-1)" />
+          <rect x="7" y="-7" width="11" height="8" fill="url(#plcProj)" stroke="var(--accent-1)" strokeWidth="0.6" strokeDasharray="2 2" />
+          <text x="23" y="1" fontSize="9" fontFamily="var(--font-mono)" fill="var(--text-2)">
+            projected
+          </text>
+        </g>
+      )}
 
       {/* ghost preview while resizing / recentering */}
       {showGhost && (
@@ -493,8 +559,11 @@ export function PositionLiqChart({
         const hv = valueById.get(hover) ?? 0;
         const hsol = solById.get(hover) ?? 0;
         const husdc = usdcById.get(hover) ?? 0;
+        const showProj = hasProjection && projValueById.has(hover);
+        const hpsol = projSolById.get(hover) ?? 0;
+        const hpusdc = projUsdcById.get(hover) ?? 0;
         const tw = 158;
-        const th = 56;
+        const th = showProj ? 72 : 56;
         const cx = clamp(xMid(hover), PAD.l + tw / 2, W - PAD.r - tw / 2);
         const ty = PAD.t + 4;
         return (
@@ -511,6 +580,11 @@ export function PositionLiqChart({
               <text x={-tw / 2 + 10} y="46" fontSize="10" fontFamily="var(--font-mono)" fill="var(--text-3)">
                 {pool.pool.tokenX.symbol} {fmtAmt(hsol)} · {pool.pool.tokenY.symbol} {fmtAmt(husdc)}
               </text>
+              {showProj && (
+                <text x={-tw / 2 + 10} y="62" fontSize="10" fontFamily="var(--font-mono)" fill="var(--accent-1)">
+                  → {pool.pool.tokenX.symbol} {fmtAmt(hpsol)} · {pool.pool.tokenY.symbol} {fmtAmt(hpusdc)}
+                </text>
+              )}
             </g>
           </g>
         );

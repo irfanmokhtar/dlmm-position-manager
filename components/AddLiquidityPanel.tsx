@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PoolResponse, PositionInfo } from "@/lib/types";
+import { PoolResponse, PositionInfo, ProjectedBin } from "@/lib/types";
 import { ActionResponse, postJson } from "@/lib/client";
 import { useWallet, useTokenBalances } from "@/lib/wallet-context";
 import { priceToBinId } from "@/lib/binmath";
@@ -17,6 +17,7 @@ export function AddLiquidityPanel({
   onDone,
   lockedPosition,
   draft,
+  onProjected,
 }: {
   pool: PoolResponse;
   positions: PositionInfo[];
@@ -24,6 +25,8 @@ export function AddLiquidityPanel({
   lockedPosition?: PositionInfo;
   // chart-driven pre-fill: a new `key` applies the range (the "add band" gesture)
   draft?: { minBinId: number; maxBinId: number; key: number };
+  // Lift the previewed projection to the chart (null clears the ghost overlay).
+  onProjected?: (bins: ProjectedBin[] | null) => void;
 }) {
   const { selected } = useWallet();
   const { balances, refresh: refreshBalances } = useTokenBalances(pool.pool.address);
@@ -67,6 +70,8 @@ export function AddLiquidityPanel({
     seededTarget.current = target;
     setPreviewOk(false);
     setRes(null);
+    onProjected?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, positions, active]);
 
   // > 70 bins must use a preset (extended-position deposit endpoint takes no blend)
@@ -82,6 +87,7 @@ export function AddLiquidityPanel({
     setMaxBinId(draft.maxBinId);
     setPreviewOk(false);
     setRes(null);
+    onProjected?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.key]);
 
@@ -121,9 +127,12 @@ export function AddLiquidityPanel({
     try {
       const r = await postJson<ActionResponse>("/api/liquidity/add", payload(dryRun));
       setRes(r);
-      if (dryRun) setPreviewOk(Boolean(r.preview?.ok));
-      else {
+      if (dryRun) {
+        setPreviewOk(Boolean(r.preview?.ok));
+        onProjected?.(r.preview?.ok ? r.projected ?? null : null);
+      } else {
         setPreviewOk(false);
+        onProjected?.(null);
         if (r.ok) {
           onDone();
           refreshBalances();
@@ -131,6 +140,7 @@ export function AddLiquidityPanel({
       }
     } catch (e) {
       setRes({ dryRun, preview: { txCount: 0, ok: false, error: String(e) } });
+      onProjected?.(null);
     } finally {
       setBusy(false);
     }

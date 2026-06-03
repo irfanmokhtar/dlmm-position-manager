@@ -8,12 +8,15 @@ import {
   chunkDepositWithRebalanceEndpoint,
   ClockLayout,
   getLiquidityStrategyParameterBuilder,
+  toAmountsBothSideByStrategy,
 } from "@meteora-ag/dlmm";
 import { getDlmm } from "@/lib/dlmm";
 import { getConnection, getWallet } from "@/lib/solana";
 import { previewTransactions, sendTransactions } from "@/lib/tx";
 import { buildBlendedDistribution, presetStrategy, STRATEGY_TYPE } from "@/lib/strategies";
 import { toRaw } from "@/lib/amount";
+import { ProjectionBuilder } from "@/lib/projection";
+import { binIdToPrice } from "@/lib/binmath";
 import { MAX_POSITION_BINS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -223,7 +226,63 @@ export async function POST(req: Request) {
 
     if (body.dryRun) {
       const preview = await previewTransactions(txs, wallet, extraSigners);
-      return NextResponse.json({ dryRun: true, positionPubKey: positionPubKey.toBase58(), preview });
+      // Projected state: existing holdings (deposit into an existing position) +
+      // this deposit's per-bin split, using the same strategy math as the tx.
+      const proj = new ProjectionBuilder();
+      if (!isNew) {
+        const { positionData } = await dlmm.getPosition(positionPubKey);
+        for (const bin of positionData.positionBinData) {
+          proj.add(
+            bin.binId,
+            bin.pricePerToken,
+            new BN(bin.positionXAmount || "0"),
+            new BN(bin.positionYAmount || "0"),
+          );
+        }
+      }
+      const clockInfo = await getConnection().getAccountInfo(SYSVAR_CLOCK_PUBKEY);
+      const binStep = dlmm.lbPair.binStep;
+      const activePrice = Number((await dlmm.getActiveBin()).pricePerToken);
+      const priceOf = (binId: number) =>
+        String(binIdToPrice(binId, activeBinId, activePrice, binStep));
+      if (clockInfo) {
+        const clock = ClockLayout.decode(clockInfo.data);
+        if (body.strategy.type === "preset") {
+          const amts = toAmountsBothSideByStrategy(
+            activeBinId,
+            binStep,
+            body.minBinId,
+            body.maxBinId,
+            totalXAmount,
+            totalYAmount,
+            new BN(0),
+            new BN(0),
+            STRATEGY_TYPE[body.strategy.kind],
+            dlmm.tokenX.mint,
+            dlmm.tokenY.mint,
+            clock,
+          );
+          for (const a of amts) proj.add(a.binId, priceOf(a.binId), a.amountX, a.amountY);
+        } else {
+          const dist = buildBlendedDistribution(
+            { activeId: activeBinId, binStep, mintX: dlmm.tokenX.mint, mintY: dlmm.tokenY.mint, clock },
+            body.minBinId,
+            body.maxBinId,
+            body.strategy.weights,
+          );
+          for (const d of dist) {
+            const dx = totalXAmount.mul(d.xAmountBpsOfTotal).div(new BN(10000));
+            const dy = totalYAmount.mul(d.yAmountBpsOfTotal).div(new BN(10000));
+            proj.add(d.binId, priceOf(d.binId), dx, dy);
+          }
+        }
+      }
+      return NextResponse.json({
+        dryRun: true,
+        positionPubKey: positionPubKey.toBase58(),
+        preview,
+        projected: proj.build(),
+      });
     }
 
     const results = await sendTransactions(txs, wallet, extraSigners);

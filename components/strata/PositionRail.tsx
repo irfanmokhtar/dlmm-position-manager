@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PoolResponse, PositionInfo, PositionsResponse, toUi } from "@/lib/types";
+import { PoolResponse, PositionInfo, PositionsResponse, ProjectedBin, toUi } from "@/lib/types";
 import { AddLiquidityPanel } from "@/components/AddLiquidityPanel";
 import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
@@ -43,6 +43,12 @@ export function PositionRail({
   onDone: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("add");
+  // Previewed projection for the active tab's panel (cleared on tab switch).
+  const [projected, setProjected] = useState<ProjectedBin[] | null>(null);
+  const pickTab = (t: Tab) => {
+    setTab(t);
+    setProjected(null);
+  };
   const router = useRouter();
   const dx = pool.pool.tokenX.decimals;
   const dy = pool.pool.tokenY.decimals;
@@ -107,7 +113,7 @@ export function PositionRail({
   const feeUsd = toUi(selected.feeX, dx) * price + toUi(selected.feeY, dy);
   const width = selected.upperBinId - selected.lowerBinId + 1;
 
-  const panelProps = { positions: [selected], lockedPosition: selected, onDone };
+  const panelProps = { positions: [selected], lockedPosition: selected, onDone, onProjected: setProjected };
 
   return (
     <aside className="strata" style={railShell}>
@@ -162,16 +168,17 @@ export function PositionRail({
             width={RAIL_W - 64}
             height={260}
             showPriceScale={false}
+            projectedBinData={projected ?? undefined}
           />
         </div>
 
         {/* action tabs */}
         <div className="tabs">
-          <button aria-current={tab === "add"} onClick={() => setTab("add")}>Add</button>
-          <button aria-current={tab === "remove"} onClick={() => setTab("remove")}>Remove</button>
-          <button aria-current={tab === "resize"} onClick={() => setTab("resize")}>Resize</button>
-          <button aria-current={tab === "recenter"} onClick={() => setTab("recenter")}>Recenter</button>
-          <button aria-current={tab === "rebalance"} onClick={() => setTab("rebalance")}>Rebalance</button>
+          <button aria-current={tab === "add"} onClick={() => pickTab("add")}>Add</button>
+          <button aria-current={tab === "remove"} onClick={() => pickTab("remove")}>Remove</button>
+          <button aria-current={tab === "resize"} onClick={() => pickTab("resize")}>Resize</button>
+          <button aria-current={tab === "recenter"} onClick={() => pickTab("recenter")}>Recenter</button>
+          <button aria-current={tab === "rebalance"} onClick={() => pickTab("rebalance")}>Rebalance</button>
         </div>
         {tab === "add" && <AddLiquidityPanel pool={pool} {...panelProps} />}
         {tab === "remove" && <RemovePanel pool={pool} {...panelProps} />}

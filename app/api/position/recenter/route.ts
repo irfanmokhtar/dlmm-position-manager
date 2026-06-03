@@ -78,7 +78,15 @@ export async function POST(req: Request) {
 
     if (body.dryRun) {
       const preview = await previewTransactions(txs, wallet);
-      return NextResponse.json({ dryRun: true, summary, preview });
+      // Post-recenter per-bin state is exactly what the balanced-strategy sim
+      // produced — surface it for the chart's ghost overlay.
+      const projected = sim.rebalancePosition.rebalancePositionBinData.map((b) => ({
+        binId: b.binId,
+        pricePerToken: b.pricePerToken,
+        xAmount: b.amountX.toString(),
+        yAmount: b.amountY.toString(),
+      }));
+      return NextResponse.json({ dryRun: true, summary, preview, projected });
     }
 
     const results = await sendTransactions(txs, wallet);

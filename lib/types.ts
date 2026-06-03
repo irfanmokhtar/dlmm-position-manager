@@ -37,6 +37,16 @@ export interface PositionBin {
   positionYAmount: string;
 }
 
+// Projected per-bin state of a position AFTER a previewed (dry-run) action.
+// xAmount/yAmount are raw base units (same convention as PositionBin's
+// positionXAmount/positionYAmount) so the chart can reuse toUi().
+export interface ProjectedBin {
+  binId: number;
+  pricePerToken: string;
+  xAmount: string;
+  yAmount: string;
+}
+
 export interface PositionInfo {
   publicKey: string;
   lowerBinId: number;
