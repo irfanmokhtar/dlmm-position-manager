@@ -141,6 +141,13 @@ export function PositionLiqChart({
     }
   }
 
+  // For Remove, show the chart AS IT WOULD LOOK post-tx — the bars shrink to the
+  // projected holdings — instead of overlaying a translucent ghost on top of the
+  // current bars. (Add/recenter/etc. keep the ghost overlay so the delta reads.)
+  // Only in the non-interactive preview (the rail): the interactive chart keeps
+  // the draggable red withdraw band, which needs the original bar heights.
+  const postTxRemove = hasProjection && mode === "remove" && !interactive;
+
   const activePrice = priceById.get(activeBinId) ?? Number(pool.activeBin.pricePerToken);
   const priceAt = (binId: number) => {
     const exact = priceById.get(binId);
@@ -311,18 +318,21 @@ export function PositionLiqChart({
     }
   };
 
-  // live readout while dragging
+  // live readout while dragging — show price ranges, not raw bin ids
+  const fmtP = (p: number) => `$${p < 1 ? p.toFixed(4) : p.toFixed(2)}`;
+  const fmtRange = (lo: number, hi: number) => `${fmtP(priceAt(lo))} → ${fmtP(priceAt(hi))}`;
   let readout: string | null = null;
   if (drag?.kind === "lo" || drag?.kind === "hi") {
     const len = drag.kind === "lo" ? Math.abs(positionLo - drag.lo) : Math.abs(drag.hi - positionHi);
     const grow = drag.kind === "lo" ? drag.lo < positionLo : drag.hi > positionHi;
-    readout = `Resize ${drag.kind === "lo" ? "lower" : "upper"} ${grow ? "+" : "−"}${len} bins`;
+    const edge = drag.kind === "lo" ? drag.lo : drag.hi;
+    readout = `Resize ${drag.kind === "lo" ? "lower" : "upper"} ${grow ? "+" : "−"}${len} bins · ${fmtP(priceAt(edge))}`;
   } else if (drag?.kind === "grip") {
-    readout = `Recenter ${drag.shift > 0 ? "→" : "←"} ${Math.abs(drag.shift)} bins`;
+    readout = `Recenter ${drag.shift > 0 ? "→" : "←"} ${fmtRange(positionLo + drag.shift, positionHi + drag.shift)}`;
   } else if (drag && "pct" in drag) {
-    readout = `Withdraw ${drag.pct}% · bins ${wLo}–${wHi}`;
+    readout = `Withdraw ${drag.pct}% · ${fmtRange(wLo, wHi)}`;
   } else if (drag && "aLo" in drag) {
-    readout = `${mode === "rebalance" ? "Reshape" : "Add"} band · bins ${aLo}–${aHi}`;
+    readout = `${mode === "rebalance" ? "Reshape" : "Add"} band · ${fmtRange(aLo, aHi)}`;
   }
 
   return (
@@ -376,7 +386,9 @@ export function PositionLiqChart({
       {/* bars */}
       {bins.map((b, i) => {
         const owned = b.binId >= positionLo && b.binId <= positionHi;
-        const h = Math.max(1.5, (b.valueUsd / maxV) * PH);
+        // Post-tx remove view: draw each bar at its projected (reduced) height.
+        const v = postTxRemove ? projValueById.get(b.binId) ?? 0 : b.valueUsd;
+        const h = Math.max(1.5, (v / maxV) * PH);
         const bx = x(b.binId) + 0.6;
         const by = PAD.t + PH - h;
         const bw = Math.max(1, binW - 1.2);
@@ -395,8 +407,10 @@ export function PositionLiqChart({
         return <rect key={i} x={bx} y={by} width={bw} height={h} fill={fill} opacity={owned ? 1 : 0.28} rx={1} onMouseEnter={onEnter} onMouseLeave={onLeave} />;
       })}
 
-      {/* projected (post-action) bars — translucent ghost over the current bars */}
+      {/* projected (post-action) bars — translucent ghost over the current bars.
+          Skipped for Remove, where the bars themselves already show the post-tx state. */}
       {hasProjection &&
+        !postTxRemove &&
         bins.map((b, i) => {
           const pv = projValueById.get(b.binId);
           if (pv == null || pv <= 0) return null;
@@ -426,10 +440,18 @@ export function PositionLiqChart({
       {hasProjection && (
         <g transform={`translate(${W - PAD.r - 96}, ${PAD.t - 22})`}>
           <rect x="0" y="-11" width="96" height="16" rx="3" fill="var(--bg-2)" stroke="var(--accent-1)" />
-          <rect x="7" y="-7" width="11" height="8" fill="url(#plcProj)" stroke="var(--accent-1)" strokeWidth="0.6" strokeDasharray="2 2" />
-          <text x="23" y="1" fontSize="9" fontFamily="var(--font-mono)" fill="var(--text-2)">
-            projected
-          </text>
+          {postTxRemove ? (
+            <text x="48" y="1" textAnchor="middle" fontSize="9" fontFamily="var(--font-mono)" fill="var(--text-2)">
+              after withdraw
+            </text>
+          ) : (
+            <>
+              <rect x="7" y="-7" width="11" height="8" fill="url(#plcProj)" stroke="var(--accent-1)" strokeWidth="0.6" strokeDasharray="2 2" />
+              <text x="23" y="1" fontSize="9" fontFamily="var(--font-mono)" fill="var(--text-2)">
+                projected
+              </text>
+            </>
+          )}
         </g>
       )}
 
@@ -556,14 +578,19 @@ export function PositionLiqChart({
       {/* per-bin hover readout — exact price + liquidity + token split */}
       {hover != null && !drag && (() => {
         const hp = priceAt(hover);
-        const hv = valueById.get(hover) ?? 0;
-        const hsol = solById.get(hover) ?? 0;
-        const husdc = usdcById.get(hover) ?? 0;
-        const showProj = hasProjection && projValueById.has(hover);
+        // Post-tx remove view shows the projected holdings as the bar, so the
+        // tooltip's primary numbers are the post-tx values, with the original as "was".
+        const hv = postTxRemove ? projValueById.get(hover) ?? 0 : valueById.get(hover) ?? 0;
+        const hsol = postTxRemove ? projSolById.get(hover) ?? 0 : solById.get(hover) ?? 0;
+        const husdc = postTxRemove ? projUsdcById.get(hover) ?? 0 : usdcById.get(hover) ?? 0;
+        const showProj = hasProjection && !postTxRemove && projValueById.has(hover);
         const hpsol = projSolById.get(hover) ?? 0;
         const hpusdc = projUsdcById.get(hover) ?? 0;
+        const showWas = postTxRemove && (solById.get(hover) ?? 0) + (usdcById.get(hover) ?? 0) > 0;
+        const wasSol = solById.get(hover) ?? 0;
+        const wasUsdc = usdcById.get(hover) ?? 0;
         const tw = 158;
-        const th = showProj ? 72 : 56;
+        const th = showProj || showWas ? 72 : 56;
         const cx = clamp(xMid(hover), PAD.l + tw / 2, W - PAD.r - tw / 2);
         const ty = PAD.t + 4;
         return (
@@ -583,6 +610,11 @@ export function PositionLiqChart({
               {showProj && (
                 <text x={-tw / 2 + 10} y="62" fontSize="10" fontFamily="var(--font-mono)" fill="var(--accent-1)">
                   → {pool.pool.tokenX.symbol} {fmtAmt(hpsol)} · {pool.pool.tokenY.symbol} {fmtAmt(hpusdc)}
+                </text>
+              )}
+              {showWas && (
+                <text x={-tw / 2 + 10} y="62" fontSize="10" fontFamily="var(--font-mono)" fill="var(--text-4)">
+                  was {pool.pool.tokenX.symbol} {fmtAmt(wasSol)} · {pool.pool.tokenY.symbol} {fmtAmt(wasUsdc)}
                 </text>
               )}
             </g>

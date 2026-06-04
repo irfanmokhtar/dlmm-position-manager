@@ -168,6 +168,7 @@ export function PositionRail({
             width={RAIL_W - 64}
             height={260}
             showPriceScale={false}
+            mode={tab}
             projectedBinData={projected ?? undefined}
           />
         </div>
