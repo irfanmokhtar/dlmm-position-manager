@@ -134,9 +134,13 @@ export async function POST(req: Request) {
       const { initBinArrayInstructions, rebalancePositionInstruction } =
         await dlmm.rebalancePosition(sim, new BN(body.maxActiveBinSlippage), owner, body.slippage);
 
+      // rebalancePositionInstruction is one atomic tx's worth:
+      // [setCU, createATA…, wrapSOL…, rebalanceLiquidity, unwrapSOL] with exactly
+      // one rebalanceLiquidity ix. Must NOT be chunked — splitting separates the
+      // create-ATA / wrap-SOL prefix from the rebalance ix (3012) and the unwrap.
       txs = instructionsToTxs([
         { ixs: initBinArrayInstructions, perTx: 8 },
-        { ixs: rebalancePositionInstruction, perTx: 3 },
+        { ixs: rebalancePositionInstruction, perTx: Math.max(rebalancePositionInstruction.length, 1) },
       ]);
       summary = {
         initBinArrayIxs: initBinArrayInstructions.length,

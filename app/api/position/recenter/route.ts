@@ -61,9 +61,11 @@ export async function POST(req: Request) {
         body.slippage,
       );
 
+    // rebalancePositionInstruction is one atomic tx's worth (setCU + createATA +
+    // wrapSOL + single rebalanceLiquidity + unwrapSOL). Must NOT be chunked.
     const txs = instructionsToTxs([
       { ixs: initBinArrayInstructions, perTx: 8 },
-      { ixs: rebalancePositionInstruction, perTx: 3 },
+      { ixs: rebalancePositionInstruction, perTx: Math.max(rebalancePositionInstruction.length, 1) },
     ]);
 
     if (txs.length === 0) {
