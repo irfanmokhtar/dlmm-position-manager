@@ -7,6 +7,7 @@ import { BinChart } from "@/components/BinChart";
 import { PositionTable } from "@/components/PositionTable";
 import { WalletSummary } from "@/components/strata/WalletSummary";
 import { PositionRail } from "@/components/strata/PositionRail";
+import { LimitOrders } from "@/components/strata/LimitOrders";
 import { SwapModal } from "@/components/strata/SwapModal";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
@@ -191,6 +192,7 @@ export default function Dashboard() {
                 onOpen={openPosition}
                 onNew={() => openNew(v.pool.pool.address)}
               />
+              <LimitOrders pool={v.pool} onDone={() => load({ silent: true })} />
             </section>
           ))}
 

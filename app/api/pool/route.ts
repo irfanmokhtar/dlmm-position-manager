@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSupportLimitOrder } from "@meteora-ag/dlmm";
 import { getDlmm } from "@/lib/dlmm";
 import { meteoraApi } from "@/lib/meteora-api";
 import { serialize } from "@/lib/serialize";
@@ -55,6 +56,7 @@ export async function GET(req: Request) {
           decimals: dlmm.tokenY.mint.decimals,
           symbol: symY,
         },
+        supportsLimitOrder: isSupportLimitOrder(dlmm.lbPair),
       },
       activeBin: {
         binId: activeBin.binId,

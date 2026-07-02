@@ -34,6 +34,8 @@ export interface ActionResponse {
   dryRun: boolean;
   ok?: boolean;
   positionPubKey?: string;
+  // base58 of the newly-created limit-order account (place action only).
+  limitOrder?: string;
   preview?: PreviewResult;
   results?: TxStepResult[];
   note?: string;

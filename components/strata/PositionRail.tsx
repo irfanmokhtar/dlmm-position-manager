@@ -8,6 +8,7 @@ import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
 import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
+import { LimitOrderPanel } from "@/components/LimitOrderPanel";
 import { PositionLiqChart } from "./PositionLiqChart";
 import { I, Pill, Stat, TokenPair, shortKey, fmtUsd, sx } from "./ui";
 
@@ -20,7 +21,7 @@ const HINTS: { c: string; s: string; t: string }[] = [
   { c: "var(--accent-1)", s: "+", t: "Drop slot to add band" },
 ];
 
-type Tab = "add" | "remove" | "resize" | "recenter" | "rebalance";
+type Tab = "add" | "remove" | "resize" | "recenter" | "rebalance" | "limit";
 
 export function PositionRail({
   pool,
@@ -168,7 +169,7 @@ export function PositionRail({
             width={RAIL_W - 64}
             height={260}
             showPriceScale={false}
-            mode={tab}
+            mode={tab === "limit" ? null : tab}
             projectedBinData={projected ?? undefined}
           />
         </div>
@@ -180,12 +181,16 @@ export function PositionRail({
           <button aria-current={tab === "resize"} onClick={() => pickTab("resize")}>Resize</button>
           <button aria-current={tab === "recenter"} onClick={() => pickTab("recenter")}>Recenter</button>
           <button aria-current={tab === "rebalance"} onClick={() => pickTab("rebalance")}>Rebalance</button>
+          {pool.pool.supportsLimitOrder && (
+            <button aria-current={tab === "limit"} onClick={() => pickTab("limit")}>Limit</button>
+          )}
         </div>
         {tab === "add" && <AddLiquidityPanel pool={pool} {...panelProps} />}
         {tab === "remove" && <RemovePanel pool={pool} {...panelProps} />}
         {tab === "resize" && <ResizePanel pool={pool} {...panelProps} />}
         {tab === "recenter" && <RecenterPanel pool={pool} {...panelProps} />}
         {tab === "rebalance" && <RebalancePanel pool={pool} {...panelProps} />}
+        {tab === "limit" && <LimitOrderPanel pool={pool} onDone={onDone} />}
 
         {/* gesture hints (planned) */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

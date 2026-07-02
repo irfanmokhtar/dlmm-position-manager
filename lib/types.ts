@@ -22,6 +22,8 @@ export interface PoolResponse {
     binStep: number;
     tokenX: TokenInfo;
     tokenY: TokenInfo;
+    // Whether this LB pair supports native limit orders (gates the UI).
+    supportsLimitOrder: boolean;
   };
   activeBin: { binId: number; price: string; pricePerToken: string };
   fees: { base: string; max: string; protocol: string; dynamic: string };
@@ -118,6 +120,47 @@ export interface WalletTotalClaimsResponse {
 export interface WalletBalanceResponse {
   x: string;
   y: string;
+}
+
+// ── Limit orders ────────────────────────────────────────────────────────────
+// Client-safe mirror of the SDK's ParsedLimitOrder (BN/PublicKey serialized to
+// strings). A limit order is a standalone account (per user + pool, not tied to
+// a position) holding up to 50 single-bin one-sided deposits.
+
+// LimitOrderStatus from the SDK: 0 NotFilled · 1 PartialFilled · 2 Fulfilled.
+export const LIMIT_ORDER_STATUS = ["Not filled", "Partial", "Filled"] as const;
+
+export interface LimitOrderBin {
+  binId: number;
+  empty: boolean;
+  isAskSide: boolean;
+  depositAmountX: string;
+  depositAmountY: string;
+  unfilledAmountX: string;
+  unfilledAmountY: string;
+  filledAmountX: string;
+  filledAmountY: string;
+  feeAmountX: string;
+  feeAmountY: string;
+  status: number;
+}
+
+export interface LimitOrderInfo {
+  publicKey: string;
+  totalDepositAmountX: string;
+  totalDepositAmountY: string;
+  totalUnfilledAmountX: string;
+  totalUnfilledAmountY: string;
+  totalFilledAmountX: string;
+  totalFilledAmountY: string;
+  totalFeeAmountX: string;
+  totalFeeAmountY: string;
+  bins: LimitOrderBin[];
+}
+
+export interface LimitOrdersResponse {
+  owner: string;
+  orders: LimitOrderInfo[];
 }
 
 // raw amount string -> human number using token decimals

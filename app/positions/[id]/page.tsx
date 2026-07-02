@@ -16,6 +16,7 @@ import { RemovePanel } from "@/components/RemovePanel";
 import { ResizePanel } from "@/components/ResizePanel";
 import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
+import { LimitOrderPanel } from "@/components/LimitOrderPanel";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
 import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse, ProjectedBin } from "@/lib/types";
@@ -260,6 +261,11 @@ export default function PositionPage() {
               <div id="rebalance-panel" style={ring("rebalance-panel")}>
                 <RebalancePanel pool={pool} {...panelBase} draft={rebalanceDraft} onProjected={setProjected} />
               </div>
+              {pool.pool.supportsLimitOrder && (
+                <div id="limit-panel">
+                  <LimitOrderPanel pool={pool} onDone={load} />
+                </div>
+              )}
             </div>
           </>
         )}
