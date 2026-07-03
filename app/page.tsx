@@ -9,6 +9,11 @@ import { WalletSummary } from "@/components/strata/WalletSummary";
 import { PositionRail } from "@/components/strata/PositionRail";
 import { LimitOrders } from "@/components/strata/LimitOrders";
 import { SwapModal } from "@/components/strata/SwapModal";
+import { HistoryModal } from "@/components/strata/HistoryModal";
+import { AlertsModal } from "@/components/strata/AlertsModal";
+import { PoolSearchModal } from "@/components/strata/PoolSearchModal";
+import { AutomationModal } from "@/components/strata/AutomationModal";
+import { BacktestModal } from "@/components/strata/BacktestModal";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
 import {
@@ -18,7 +23,7 @@ import {
   PortfolioResponse,
   toUi,
 } from "@/lib/types";
-import { fmtUsd } from "@/components/strata/ui";
+import { fmtUsd, I } from "@/components/strata/ui";
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
@@ -45,6 +50,12 @@ export default function Dashboard() {
   const [createMode, setCreateMode] = useState(false);
   const [createPool, setCreatePool] = useState<string | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [poolSearchOpen, setPoolSearchOpen] = useState(false);
+  const [automationOpen, setAutomationOpen] = useState(false);
+  const [backtestOpen, setBacktestOpen] = useState(false);
+  const [watchlist, setWatchlist] = useState<string[]>([]);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -67,6 +78,7 @@ export default function Dashboard() {
         }),
       );
       setViews(next);
+      setWatchlist(portfolio.watchlist ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -137,7 +149,15 @@ export default function Dashboard() {
 
   return (
     <div className="strata" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg-0)" }}>
-      <AppHeader onSwap={() => setSwapOpen(true)} onRefresh={() => load()} loading={loading} />
+      <AppHeader
+        onSwap={() => setSwapOpen(true)}
+        onHistory={() => setHistoryOpen(true)}
+        onAlerts={() => setAlertsOpen(true)}
+        onAutomation={() => setAutomationOpen(true)}
+        onBacktest={() => setBacktestOpen(true)}
+        onRefresh={() => load()}
+        loading={loading}
+      />
 
       <div style={{ display: "flex", flex: 1, alignItems: "flex-start", minHeight: 0 }}>
         <main style={{ flex: 1, minWidth: 0, padding: 20, display: "flex", flexDirection: "column", gap: "var(--gap-card)" }}>
@@ -174,13 +194,33 @@ export default function Dashboard() {
                 <div className="label">Unclaimed</div>
                 <div style={{ fontWeight: 700, fontSize: 20, color: "var(--success)" }}>{fmtUsd(totals.fees, { dec: 2 })}</div>
               </div>
+              <div style={{ marginLeft: "auto" }}>
+                <button className="btn btn-sm btn-ghost" onClick={() => setPoolSearchOpen(true)}>
+                  {I.plus} Add pool
+                </button>
+              </div>
             </div>
           )}
 
           {/* one section per pool */}
           {views.map((v) => (
             <section key={v.pool.pool.address} style={{ display: "flex", flexDirection: "column", gap: "var(--gap-card)" }}>
-              <PoolHeader data={v.pool} />
+              <div style={{ position: "relative" }}>
+                <PoolHeader data={v.pool} />
+                {v.positions.positions.length === 0 && watchlist.includes(v.pool.pool.address) && (
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    style={{ position: "absolute", top: 12, right: 12 }}
+                    title="Remove this pool from the watchlist"
+                    onClick={async () => {
+                      await fetch(`/api/pools/${v.pool.pool.address}`, { method: "DELETE" });
+                      load({ silent: true });
+                    }}
+                  >
+                    {I.close} Unwatch
+                  </button>
+                )}
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: "var(--gap-card)", alignItems: "start" }}>
                 <BinChart pool={v.pool} positions={v.positions} />
                 <WalletSummary pool={v.pool} positions={v.positions} onDone={load} />
@@ -200,8 +240,13 @@ export default function Dashboard() {
             <div className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <p style={{ fontWeight: 600, margin: 0 }}>No open positions</p>
               <p style={{ margin: 0, color: "var(--text-3)", fontSize: "var(--text-sm)" }}>
-                This wallet has no open DLMM positions in any pool. Open one from the Meteora app, then it will appear here.
+                This wallet has no open DLMM positions in any pool. Add a pool to the watchlist to open one from here.
               </p>
+              <div>
+                <button className="btn btn-sm btn-primary" onClick={() => setPoolSearchOpen(true)}>
+                  {I.plus} Add pool
+                </button>
+              </div>
             </div>
           )}
 
@@ -224,6 +269,38 @@ export default function Dashboard() {
 
       {swapOpen && (railView ?? views[0]) && (
         <SwapModal pool={(railView ?? views[0]).pool} onClose={() => setSwapOpen(false)} onDone={load} />
+      )}
+
+      {historyOpen && <HistoryModal onClose={() => setHistoryOpen(false)} />}
+
+      {automationOpen && <AutomationModal onClose={() => setAutomationOpen(false)} />}
+
+      {backtestOpen && (
+        <BacktestModal
+          pools={views.map((v) => ({
+            address: v.pool.pool.address,
+            label: `${v.pool.pool.tokenX.symbol}/${v.pool.pool.tokenY.symbol}`,
+          }))}
+          onClose={() => setBacktestOpen(false)}
+        />
+      )}
+
+      {poolSearchOpen && (
+        <PoolSearchModal
+          watchlist={watchlist}
+          onClose={() => setPoolSearchOpen(false)}
+          onChanged={() => load({ silent: true })}
+        />
+      )}
+
+      {alertsOpen && (
+        <AlertsModal
+          pools={views.map((v) => ({
+            address: v.pool.pool.address,
+            label: `${v.pool.pool.tokenX.symbol}/${v.pool.pool.tokenY.symbol}`,
+          }))}
+          onClose={() => setAlertsOpen(false)}
+        />
       )}
     </div>
   );

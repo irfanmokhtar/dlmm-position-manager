@@ -17,6 +17,8 @@ import { ResizePanel } from "@/components/ResizePanel";
 import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { LimitOrderPanel } from "@/components/LimitOrderPanel";
+import { AutomationPanel } from "@/components/AutomationPanel";
+import { PositionPerformance } from "@/components/PositionPerformance";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
 import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse, ProjectedBin } from "@/lib/types";
@@ -243,6 +245,8 @@ export default function PositionPage() {
 
             {showBreakdown && <PositionBinBreakdown pool={pool} position={position} activeBinId={activeBinId} />}
 
+            <PositionPerformance pool={pool} position={position} />
+
             {/* Action panels — all four visible at once. Chart gestures
                 pre-fill the matching panel (highlighted briefly on release). */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--gap-card)", alignItems: "start" }}>
@@ -266,6 +270,10 @@ export default function PositionPage() {
                   <LimitOrderPanel pool={pool} onDone={load} />
                 </div>
               )}
+              <div id="automation-panel" className="card">
+                <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>Automation</div>
+                <AutomationPanel pool={pool} lockedPosition={position} onDone={load} />
+              </div>
             </div>
           </>
         )}

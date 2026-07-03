@@ -1,16 +1,25 @@
 "use client";
 
 import { WalletSelector } from "@/components/WalletSelector";
+import { WorkerBadge } from "@/components/strata/WorkerBadge";
 import { useTheme } from "@/lib/theme-context";
 import { INTERVAL_OPTIONS, useRefreshInterval } from "@/lib/refresh-context";
 import { I, Logo } from "./ui";
 
 export function AppHeader({
   onSwap,
+  onHistory,
+  onAlerts,
+  onAutomation,
+  onBacktest,
   onRefresh,
   loading,
 }: {
   onSwap: () => void;
+  onHistory?: () => void;
+  onAlerts?: () => void;
+  onAutomation?: () => void;
+  onBacktest?: () => void;
   onRefresh: () => void;
   loading?: boolean;
 }) {
@@ -55,7 +64,20 @@ export function AppHeader({
         >
           <span className="live-dot" /> Mainnet
         </div>
+        <WorkerBadge />
         <button className="btn btn-ghost btn-sm" onClick={onSwap}>{I.swap} Swap</button>
+        {onHistory && (
+          <button className="btn btn-ghost btn-sm" onClick={onHistory}>{I.clock} History</button>
+        )}
+        {onAlerts && (
+          <button className="btn btn-ghost btn-sm" onClick={onAlerts}>{I.bell} Alerts</button>
+        )}
+        {onAutomation && (
+          <button className="btn btn-ghost btn-sm" onClick={onAutomation}>{I.bolt} Auto</button>
+        )}
+        {onBacktest && (
+          <button className="btn btn-ghost btn-sm" onClick={onBacktest}>{I.target} Backtest</button>
+        )}
         <WalletSelector />
         <select
           className="input"
