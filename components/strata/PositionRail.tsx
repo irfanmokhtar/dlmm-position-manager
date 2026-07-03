@@ -9,6 +9,7 @@ import { ResizePanel } from "@/components/ResizePanel";
 import { RecenterPanel } from "@/components/RecenterPanel";
 import { RebalancePanel } from "@/components/RebalancePanel";
 import { LimitOrderPanel } from "@/components/LimitOrderPanel";
+import { AutomationPanel } from "@/components/AutomationPanel";
 import { PositionLiqChart } from "./PositionLiqChart";
 import { I, Pill, Stat, TokenPair, shortKey, fmtUsd, sx } from "./ui";
 
@@ -21,7 +22,7 @@ const HINTS: { c: string; s: string; t: string }[] = [
   { c: "var(--accent-1)", s: "+", t: "Drop slot to add band" },
 ];
 
-type Tab = "add" | "remove" | "resize" | "recenter" | "rebalance" | "limit";
+type Tab = "add" | "remove" | "resize" | "recenter" | "rebalance" | "limit" | "auto";
 
 export function PositionRail({
   pool,
@@ -169,7 +170,7 @@ export function PositionRail({
             width={RAIL_W - 64}
             height={260}
             showPriceScale={false}
-            mode={tab === "limit" ? null : tab}
+            mode={tab === "limit" || tab === "auto" ? null : tab}
             projectedBinData={projected ?? undefined}
           />
         </div>
@@ -184,6 +185,7 @@ export function PositionRail({
           {pool.pool.supportsLimitOrder && (
             <button aria-current={tab === "limit"} onClick={() => pickTab("limit")}>Limit</button>
           )}
+          <button aria-current={tab === "auto"} onClick={() => pickTab("auto")}>Auto</button>
         </div>
         {tab === "add" && <AddLiquidityPanel pool={pool} {...panelProps} />}
         {tab === "remove" && <RemovePanel pool={pool} {...panelProps} />}
@@ -191,6 +193,7 @@ export function PositionRail({
         {tab === "recenter" && <RecenterPanel pool={pool} {...panelProps} />}
         {tab === "rebalance" && <RebalancePanel pool={pool} {...panelProps} />}
         {tab === "limit" && <LimitOrderPanel pool={pool} onDone={onDone} />}
+        {tab === "auto" && <AutomationPanel pool={pool} lockedPosition={selected} onDone={onDone} />}
 
         {/* gesture hints (planned) */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
