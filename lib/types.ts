@@ -86,6 +86,21 @@ export interface PoolGroup {
 export interface PortfolioResponse {
   owner: string;
   pools: PoolGroup[];
+  // Pool addresses pinned via the watchlist (may have zero open positions).
+  watchlist?: string[];
+}
+
+// One row from /api/pools/search (Meteora data API, TVL-sorted).
+export interface PoolSearchResult {
+  address: string;
+  name: string;
+  binStep: number;
+  baseFeePct: number;
+  tokenX: { mint: string; symbol: string; decimals: number };
+  tokenY: { mint: string; symbol: string; decimals: number };
+  tvl: number;
+  price: number | null;
+  volume24h: number;
 }
 
 // Per-position PnL/analytics from the Meteora data API (client-safe subset).
@@ -161,6 +176,134 @@ export interface LimitOrderInfo {
 export interface LimitOrdersResponse {
   owner: string;
   orders: LimitOrderInfo[];
+}
+
+// ── Transaction history ─────────────────────────────────────────────────────
+// Client-safe mirror of lib/txlog.ts rows, served by GET /api/history.
+
+export interface TxHistoryEntry {
+  id: number;
+  createdAt: number;
+  wallet: string;
+  pool: string | null;
+  action: string;
+  origin: "manual" | "automation";
+  step: number;
+  status: "confirmed" | "failed";
+  signature: string | null;
+  error: string | null;
+}
+
+export interface TxHistoryResponse {
+  entries: TxHistoryEntry[];
+}
+
+// ── Alerts ──────────────────────────────────────────────────────────────────
+// Client-safe mirrors of lib/alerts.ts shapes.
+
+export type AlertKind = "price_cross" | "out_of_range" | "fees_above" | "value_drop";
+
+export interface AlertRuleInfo {
+  id: number;
+  createdAt: number;
+  wallet: string | null;
+  pool: string;
+  position: string | null;
+  kind: AlertKind;
+  params: Record<string, unknown>;
+  enabled: boolean;
+  cooldownSec: number;
+  lastFiredAt: number | null;
+}
+
+export interface AlertEventInfo {
+  id: number;
+  ruleId: number | null;
+  createdAt: number;
+  pool: string | null;
+  wallet: string | null;
+  position: string | null;
+  kind: string;
+  message: string;
+  value: string | null;
+  delivered: boolean;
+}
+
+export interface AlertRulesResponse {
+  rules: AlertRuleInfo[];
+  telegramConfigured: boolean;
+}
+
+export interface AlertsResponse {
+  alerts: AlertEventInfo[];
+}
+
+// ── Automation ──────────────────────────────────────────────────────────────
+// Client-safe mirrors of lib/automation.ts shapes.
+
+export type PolicyKind =
+  | "auto_recenter"
+  | "trailing_recenter"
+  | "auto_compound"
+  | "stop_loss";
+
+export type PolicyMode = "paper" | "live" | "paused" | "disabled";
+
+export interface PolicyInfo {
+  id: number;
+  createdAt: number;
+  wallet: string;
+  pool: string;
+  position: string;
+  kind: PolicyKind;
+  params: Record<string, unknown>;
+  mode: PolicyMode;
+  maxActionsPerDay: number;
+  cooldownSec: number;
+  lastActionAt: number | null;
+}
+
+export interface AutomationActionInfo {
+  id: number;
+  policyId: number;
+  createdAt: number;
+  mode: "paper" | "live";
+  decision: "executed" | "simulated" | "skipped";
+  reason: string | null;
+  trigger: Record<string, unknown> | null;
+  result: {
+    summary?: Record<string, unknown>;
+    preview?: { ok: boolean; error?: string };
+    steps?: { ok: boolean; signature?: string; error?: string }[];
+  } | null;
+  status: "pending" | "done" | "failed" | "needs_review";
+  error: string | null;
+}
+
+export interface AutomationResponse {
+  killSwitch: boolean;
+  heartbeat: { ts: number; tickCount: number; intervalMs: number } | null;
+  policies: PolicyInfo[];
+  actions: AutomationActionInfo[];
+}
+
+// ── Snapshots / performance ─────────────────────────────────────────────────
+// One worker-written snapshot of a position (GET /api/position/history).
+
+export interface SnapshotInfo {
+  at: number;
+  activeBin: number | null;
+  lowerBin: number | null;
+  upperBin: number | null;
+  price: number | null;
+  valueQuote: number | null;
+  amountX: string | null;
+  amountY: string | null;
+  feeValueQuote: number | null;
+}
+
+export interface SnapshotsResponse {
+  snapshots: SnapshotInfo[];
 }
 
 // raw amount string -> human number using token decimals

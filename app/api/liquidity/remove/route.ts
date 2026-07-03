@@ -70,7 +70,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ dryRun: true, preview, projected });
     }
 
-    const results = await sendTransactions(txs, wallet);
+    const results = await sendTransactions(txs, wallet, [], {
+      action: "liquidity.remove",
+    });
     const ok = results.every((r) => r.ok) && results.length > 0;
     for (const r of results) {
       console.log(`[remove] tx#${r.index}`, { ok: r.ok, signature: r.signature, error: r.error });

@@ -173,7 +173,9 @@ export async function POST(req: Request) {
       });
     }
 
-    const results = await sendTransactions(txs, wallet);
+    const results = await sendTransactions(txs, wallet, [], {
+      action: "position.resize",
+    });
     const ok = results.every((r) => r.ok) && results.length > 0;
     return NextResponse.json({ dryRun: false, ok, results, autoEmpty });
   } catch (e) {

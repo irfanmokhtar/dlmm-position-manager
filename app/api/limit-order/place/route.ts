@@ -93,7 +93,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ dryRun: true, summary, preview, limitOrder: limitOrderKey });
     }
 
-    const results = await sendTransactions(tx, wallet, [limitOrder]);
+    const results = await sendTransactions(tx, wallet, [limitOrder], {
+      action: "limit-order.place",
+    });
     const ok = results.every((r) => r.ok) && results.length > 0;
     return NextResponse.json({ dryRun: false, ok, summary, results, limitOrder: limitOrderKey });
   } catch (e) {

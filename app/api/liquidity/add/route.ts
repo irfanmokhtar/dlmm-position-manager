@@ -285,7 +285,9 @@ export async function POST(req: Request) {
       });
     }
 
-    const results = await sendTransactions(txs, wallet, extraSigners);
+    const results = await sendTransactions(txs, wallet, extraSigners, {
+      action: "liquidity.add",
+    });
     const ok = results.every((r) => r.ok) && results.length > 0;
     return NextResponse.json({ dryRun: false, ok, positionPubKey: positionPubKey.toBase58(), results });
   } catch (e) {

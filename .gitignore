@@ -39,6 +39,9 @@ yarn-error.log*
 keypair*.json
 wallet*.json
 
+# local sqlite database
+/data/
+
 # vercel
 .vercel
 

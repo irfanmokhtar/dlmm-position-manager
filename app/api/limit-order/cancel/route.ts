@@ -37,7 +37,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ dryRun: true, summary, preview });
     }
 
-    const results = await sendTransactions(tx, wallet);
+    const results = await sendTransactions(tx, wallet, [], {
+      action: "limit-order.cancel",
+    });
     const ok = results.every((r) => r.ok) && results.length > 0;
     return NextResponse.json({ dryRun: false, ok, summary, results });
   } catch (e) {
