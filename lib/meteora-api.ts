@@ -101,11 +101,43 @@ export interface GetOpenPortfolioResponse {
   [k: string]: unknown;
 }
 
+// `/pools?query=` search result item (subset we consume). Token objects carry
+// symbol/decimals; pool_config carries bin_step.
+export interface PoolSearchItem {
+  address: string;
+  name: string;
+  token_x: { address: string; symbol: string; decimals: number };
+  token_y: { address: string; symbol: string; decimals: number };
+  pool_config: { bin_step: number; base_fee_pct: number };
+  tvl?: number;
+  current_price?: number;
+  apr?: number;
+  volume?: Record<string, number>;
+  [k: string]: unknown;
+}
+
+export interface PoolSearchResponse {
+  total: number;
+  data: PoolSearchItem[];
+  [k: string]: unknown;
+}
+
 export const meteoraApi = {
   pool: (address: string) => get<DataApiPool>(`/pools/${address}`),
 
-  ohlcv: (address: string, timeframe = "1h") =>
-    get<unknown>(`/pools/${address}/ohlcv`, { timeframe }),
+  searchPools: (query: string, pageSize = 20) =>
+    get<PoolSearchResponse>(`/pools`, {
+      query,
+      page_size: pageSize,
+      sort_by: "tvl:desc",
+    }),
+
+  ohlcv: (address: string, timeframe = "1h", startTime?: number, endTime?: number) =>
+    get<unknown>(`/pools/${address}/ohlcv`, {
+      timeframe,
+      ...(startTime != null ? { start_time: startTime } : {}),
+      ...(endTime != null ? { end_time: endTime } : {}),
+    }),
 
   positionPnl: (
     poolAddress: string,

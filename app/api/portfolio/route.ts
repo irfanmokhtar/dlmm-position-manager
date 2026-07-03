@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import DLMM from "@meteora-ag/dlmm";
 import { getConnection, getWalletPublicKey } from "@/lib/solana";
+import { getDlmm } from "@/lib/dlmm";
 import { meteoraApi, type PoolOpenPortfolioItem } from "@/lib/meteora-api";
+import { listWatchedPools } from "@/lib/pools";
 import { serialize } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +70,54 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({ owner: owner.toBase58(), pools });
+    // Watchlisted pools with no open position still get a (positionless)
+    // section so a first position can be opened from the dashboard.
+    const have = new Set(pools.map((p) => p.pool.address));
+    const watched = new Set<string>();
+    for (const w of listWatchedPools()) {
+      watched.add(w.address);
+      if (have.has(w.address)) continue;
+      try {
+        const dlmm = await getDlmm(w.address);
+        const active = await dlmm.getActiveBin();
+        const [symX, symY] = w.name?.includes("-")
+          ? w.name.split("-", 2)
+          : [undefined, undefined];
+        const xMint = dlmm.lbPair.tokenXMint.toBase58();
+        const yMint = dlmm.lbPair.tokenYMint.toBase58();
+        pools.push({
+          pool: {
+            address: w.address,
+            binStep: dlmm.lbPair.binStep,
+            tokenX: {
+              mint: xMint,
+              decimals: dlmm.tokenX.mint.decimals,
+              symbol: symX ?? xMint.slice(0, 4),
+            },
+            tokenY: {
+              mint: yMint,
+              decimals: dlmm.tokenY.mint.decimals,
+              symbol: symY ?? yMint.slice(0, 4),
+            },
+          },
+          activeBinId: active.binId,
+          activeBin: {
+            binId: active.binId,
+            price: String(active.pricePerToken),
+            pricePerToken: String(active.pricePerToken),
+          },
+          positions: [],
+        });
+      } catch (e) {
+        console.error(`[portfolio] watchlist pool ${w.address} failed:`, e);
+      }
+    }
+
+    return NextResponse.json({
+      owner: owner.toBase58(),
+      pools,
+      watchlist: [...watched],
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : String(e) },
