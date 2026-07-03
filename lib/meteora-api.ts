@@ -122,6 +122,16 @@ export interface PoolSearchResponse {
   [k: string]: unknown;
 }
 
+// One `/pools/{address}/ohlcv` candle.
+export interface OhlcvCandle {
+  timestamp: number; // unix seconds
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
 export const meteoraApi = {
   pool: (address: string) => get<DataApiPool>(`/pools/${address}`),
 
@@ -138,6 +148,39 @@ export const meteoraApi = {
       ...(startTime != null ? { start_time: startTime } : {}),
       ...(endTime != null ? { end_time: endTime } : {}),
     }),
+
+  // Chunked OHLCV: the data API caps each request at ~100 candles, so long
+  // windows are fetched in ≤90-candle slices and concatenated (deduped,
+  // ascending). Times are unix seconds.
+  ohlcvRange: async (
+    address: string,
+    timeframe: string,
+    startTime: number,
+    endTime: number,
+  ): Promise<OhlcvCandle[]> => {
+    const TF_SEC: Record<string, number> = {
+      "30m": 1800,
+      "1h": 3600,
+      "2h": 7200,
+      "4h": 14400,
+      "12h": 43200,
+      "24h": 86400,
+    };
+    const step = (TF_SEC[timeframe] ?? 3600) * 90;
+    const raw: OhlcvCandle[] = [];
+    for (let from = startTime; from < endTime; from += step) {
+      const res = (await get<{ data?: OhlcvCandle[] }>(`/pools/${address}/ohlcv`, {
+        timeframe,
+        start_time: from,
+        end_time: Math.min(from + step, endTime),
+      })) as { data?: OhlcvCandle[] };
+      raw.push(...(res.data ?? []));
+    }
+    const seen = new Set<number>();
+    return raw
+      .filter((c) => (seen.has(c.timestamp) ? false : (seen.add(c.timestamp), true)))
+      .sort((a, b) => a.timestamp - b.timestamp);
+  },
 
   positionPnl: (
     poolAddress: string,

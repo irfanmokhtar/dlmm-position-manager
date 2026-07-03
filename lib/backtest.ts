@@ -40,15 +40,6 @@ export interface BacktestResult {
   disclaimer: string;
 }
 
-interface Candle {
-  timestamp: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-}
-
 const POOL_LIQUIDITY_SPREAD_BINS = 70;
 
 function weights(strategy: BacktestConfig["strategy"], width: number): number[] {
@@ -94,24 +85,11 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     throw new Error("pool metadata missing bin_step");
   }
 
-  // The data API caps each OHLCV request (~100 candles), so fetch 1h history
-  // in ≤3-day chunks and concatenate.
   const end = endHour;
   const start = end - config.days * 86400;
-  const CHUNK = 3 * 86400;
-  const raw: Candle[] = [];
-  for (let from = start; from < end; from += CHUNK) {
-    const to = Math.min(from + CHUNK, end);
-    const ohlcv = (await meteoraApi.ohlcv(config.pool, "1h", from, to)) as {
-      data?: Candle[];
-    };
-    raw.push(...(ohlcv.data ?? []));
-  }
-  const seen = new Set<number>();
-  const candles = raw
-    .filter((c) => c.close > 0 && Number.isFinite(c.volume))
-    .filter((c) => (seen.has(c.timestamp) ? false : (seen.add(c.timestamp), true)))
-    .sort((a, b) => a.timestamp - b.timestamp);
+  const candles = (await meteoraApi.ohlcvRange(config.pool, "1h", start, end)).filter(
+    (c) => c.close > 0 && Number.isFinite(c.volume),
+  );
   if (candles.length < 8) throw new Error("not enough OHLCV history for this window");
 
   const r = 1 + binStep / 10000;

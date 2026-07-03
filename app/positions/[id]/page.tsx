@@ -19,6 +19,7 @@ import { RebalancePanel } from "@/components/RebalancePanel";
 import { LimitOrderPanel } from "@/components/LimitOrderPanel";
 import { AutomationPanel } from "@/components/AutomationPanel";
 import { PositionPerformance } from "@/components/PositionPerformance";
+import { PriceChart } from "@/components/strata/PriceChart";
 import { useWallet } from "@/lib/wallet-context";
 import { useAutoRefresh } from "@/lib/refresh-context";
 import { PoolResponse, PositionInfo, PositionsResponse, PortfolioResponse, PositionPnL, PositionPnLResponse, ProjectedBin } from "@/lib/types";
@@ -244,6 +245,8 @@ export default function PositionPage() {
             </div>
 
             {showBreakdown && <PositionBinBreakdown pool={pool} position={position} activeBinId={activeBinId} />}
+
+            <PriceChart pool={pool} position={position} />
 
             <PositionPerformance pool={pool} position={position} />
 
