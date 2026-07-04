@@ -5,10 +5,12 @@ import {
   CandlestickSeries,
   createChart,
   type IChartApi,
+  type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { PoolResponse, PositionInfo } from "@/lib/types";
 import { useTheme } from "@/lib/theme-context";
+import { useAutoRefresh } from "@/lib/refresh-context";
 import { Seg } from "./ui";
 
 interface Candle {
@@ -38,10 +40,42 @@ export function PriceChart({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const lastTimeRef = useRef(0);
   const { theme } = useTheme();
   const [tf, setTf] = useState("1h");
   const [candles, setCandles] = useState<Candle[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Live tail: on each auto-refresh tick (header interval; off = no polling),
+  // refetch the last day of candles and push only the new/current bar via
+  // series.update() — no chart rebuild, no flicker.
+  useAutoRefresh(async () => {
+    const series = seriesRef.current;
+    if (!series) return;
+    try {
+      const res = await fetch(
+        `/api/pool/ohlcv?pool=${pool.pool.address}&timeframe=${tf}&days=1`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as { candles?: Candle[] };
+      for (const c of json.candles ?? []) {
+        // update() rejects bars older than the last one plotted
+        if (c.timestamp < lastTimeRef.current) continue;
+        series.update({
+          time: c.timestamp as UTCTimestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        });
+        lastTimeRef.current = c.timestamp;
+      }
+    } catch {
+      // tail refresh is best-effort; the next tick retries
+    }
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -121,6 +155,8 @@ export function PriceChart({
         close: c.close,
       })),
     );
+    seriesRef.current = series;
+    lastTimeRef.current = candles[candles.length - 1]?.timestamp ?? 0;
 
     // Position range overlay: bin → price via geometric spacing from the
     // live active bin (ratios are decimals-invariant).
@@ -156,6 +192,7 @@ export function PriceChart({
       ro.disconnect();
       chart.remove();
       chartRef.current = null;
+      seriesRef.current = null;
     };
   }, [candles, position, pool, theme]);
 
